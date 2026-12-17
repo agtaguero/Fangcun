@@ -1,0 +1,23 @@
+{
+ "sheet_reconcile":[["a.csv","b.csv"],{"left_amount":"金额"}],
+ "sheet_merge":[["a.csv","b.csv"]],
+ "sheet_lookup":[["a.csv","b.csv"],{"columns":"渠道"}],
+ "sheet_summary":[["a.csv"],{"columns":"地区","amount":"金额"}],
+ "sheet_filter":[["a.csv"],{"column":"渠道","value":"网店"}],
+ "sheet_split":[["a.csv"],{"column":"地区"}],
+ "sheet_columns":[["a.csv"],{"columns":"订单号,金额,客户"}],
+ "sheet_dedupe":[["a.csv"],{"columns":"订单号"}],
+ "sheet":[["a.csv"]],
+ "doc_merge":[["one.pdf","two.pdf"]],
+ "doc_extract":[["one.pdf"],{"pages":"3,1"}],
+ "doc_replace":[["letter.docx"],{"find":"方寸","replace":"示例公司"}],
+ "doc_word_images":[["letter.docx"]],
+ "doc":[["one.pdf"]],
+ "img_ocr":[["bill.png"],{"layout":"block"}],
+ "img":[["bill.png","bill2.png"]],
+ "file_dedupe":[["a.txt","b.txt","a.txt"]],
+ "file_replace":[["a.txt","b.txt"],{"find":"方寸","replacement":"示例公司"}],
+ "file_sort":[["a.txt","a.csv","bill.png"]],
+ "file":[["a.txt","b.txt"]],
+ "media":[["clip.mp4"]]
+}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f6f7fb">
+<title>方寸 · 办公工具箱</title>
+<link rel="icon" href="/static/logo.svg">
+<link rel="stylesheet" href="/static/app.css">
+<script defer src="/static/app.js"></script>
+</head>
+<body>
+<aside id="side">
+<a class="brand" href="/"><img src="/static/logo.svg" width="36" height="36" alt="">方寸<span>办公工具箱</span></a>
+<nav id="nav" aria-label="工具导航"></nav>
+<div class="end"><button id="guide">使用指南</button><small id="env">正在连接本机服务…</small></div>
+</aside>
+<button id="veil" aria-label="关闭导航"></button>
+<div id="shell">
+<header><button id="menu" aria-label="打开导航"></button>
+<label class="search"><span id="lens"></span><input id="q" type="search" placeholder="搜索工具、功能或格式" aria-label="搜索工具" autocomplete="off"><kbd>/</kbd></label>
+<button class="primary" id="create">新建工作流</button>
+</header>
+<main>
+<section class="banner" id="hero" hidden>
+<div><div class="tag">工作流示例</div>
+<h1>把散页扫描件装订成 PDF</h1>
+<p>增强图片对比度，按顺序合成一份 A4 文档。</p>
+<button id="try">用示例文件试试 <span>→</span></button></div>
+</section>
+<div id="content"><p>正在加载工具…</p></div>
+</main>
+</div>
+<dialog id="box" aria-labelledby="modalTitle"><div class="bar"><h2 id="modalTitle"></h2><button class="icon" id="close" aria-label="关闭"></button></div>
+<div id="panel"></div><div id="alert" role="alert" hidden></div><div id="actions"></div></dialog>
+<div role="status" id="toast" hidden></div>
+</body>
+</html>
