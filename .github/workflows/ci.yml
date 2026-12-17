@@ -1,0 +1,41 @@
+name: Desktop CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg tesseract-ocr fonts-dejavu-core fonts-noto-cjk
+          python -m pip install --only-binary=:all: --require-hashes -r office/packaging/linux-x86_64.lock
+          python -m pip install httpx==0.28.1
+          python -m pip check
+      - name: Run desktop and privacy tests and all samples
+        run: bash .github/scripts/test.sh
+      - name: Archive tracked sources
+        run: bash .github/scripts/source.sh "$RUNNER_TEMP/source"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fangcun-source-${{ github.sha }}
+          path: ${{ runner.temp }}/source/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

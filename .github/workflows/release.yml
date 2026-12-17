@@ -1,0 +1,121 @@
+name: Linux AppImage
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '已有 vX.Y.Z 标签。留空时构建所选分支的提交'
+        type: string
+        required: false
+      publish:
+        description: '从 main 发起并将指定标签发布为新 Release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fangcun-appimage-${{ inputs.tag || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      commit: ${{ steps.checkout.outputs.commit }}
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - name: Validate selection
+        run: |
+          if [[ -n $RELEASE_TAG && ! $RELEASE_TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo '需要已有 vX.Y.Z 标签' >&2
+            exit 1
+          fi
+          if [[ $PUBLISH == true && ( $GITHUB_REF != refs/heads/main || -z $RELEASE_TAG ) ]]; then
+            echo '正式发布需从 main 发起并填写标签' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v5
+        id: checkout
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential binutils cmake pkg-config \
+            meson ninja-build nasm python3 perl curl xz-utils gzip tar unzip fonts-dejavu-core fonts-noto-cjk
+          python -m pip install --only-binary=:all: --require-hashes -r office/packaging/linux-x86_64.lock
+          python -m pip install httpx==0.28.1
+          python -m pip check
+      - name: Build and test Linux x86_64
+        run: |
+          mkdir "$RUNNER_TEMP/fangcun"
+          bash .github/scripts/appimage.sh "$RUNNER_TEMP/fangcun"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fangcun-linux-x86_64-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fangcun/release/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  publish:
+    needs: build
+    if: inputs.publish && github.ref == 'refs/heads/main' && inputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: Fangcun-linux-x86_64-${{ github.run_attempt }}
+          path: release
+      - name: Verify tag and files, create a new draft and publish after upload
+        uses: actions/github-script@v8
+        env:
+          TAG: ${{ inputs.tag }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+        with:
+          script: |
+            const fs = require('node:fs')
+            const crypto = require('node:crypto')
+            const repo = context.repo
+            const { TAG: tag, COMMIT: commit } = process.env
+            if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw Error('Invalid tag')
+            const assertTag = async () => {
+              const result = await github.rest.git.getRef({...repo, ref: 'tags/' + tag})
+              let object = result.data.object
+              while (object.type === 'tag') {
+                object = (await github.rest.git.getTag({...repo, tag_sha: object.sha})).data.object
+              }
+              if (object.type !== 'commit' || object.sha !== commit) throw Error('Tag no longer matches the build')
+            }
+            await assertTag()
+            const releases = await github.paginate(github.rest.repos.listReleases, {...repo, per_page: 100})
+            if (releases.some(r => r.tag_name === tag)) throw Error('Release or draft already exists')
+            const prefix = 'Fangcun-' + tag.slice(1) + '-'
+            const assets = ['customer.zip', 'sales.zip', 'source.zip', 'x86_64.AppImage'].map(s => prefix + s)
+            assets.push('THIRD-PARTY-NOTICES.txt', 'fangcun-media-source-7.1.6.tar.gz',
+                        'fangcun-ocr-upstream-5.5.4.tar.gz', 'fangcun-runtime-sources.tar')
+            const data = name => fs.readFileSync('release/' + name)
+            const digest = name => crypto.createHash('sha256').update(data(name)).digest('hex')
+            const manifest = assets.map(name => digest(name) + '  ' + name + '\n').join('')
+            if (manifest !== data('SHA256SUMS').toString()) throw Error('Invalid SHA256SUMS')
+            const {data: draft} = await github.rest.repos.createRelease({
+              ...repo, tag_name: tag, target_commitish: commit, name: '方寸 ' + tag,
+              draft: true, generate_release_notes: true
+            })
+            for (const name of [...assets, 'SHA256SUMS']) {
+              await github.rest.repos.uploadReleaseAsset({...repo, release_id: draft.id, name, data: data(name)})
+            }
+            await assertTag()
+            await github.rest.repos.updateRelease({...repo, release_id: draft.id, draft: false})
