@@ -16,7 +16,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 MAX_INPUT = 200 * 1024**2
 MAX_OUTPUT = 500 * 1024**2
-PLUGINS = ("sheet", "doc", "img", "file", "media")
+PLUGINS = ("sheet", "doc", "img", "file", "media", "receipt")
 MODULES = {}
 
 

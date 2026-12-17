@@ -59,7 +59,7 @@ def check():
             assert page.locator("#download").count(), page.locator("#alert").inner_text()
 
         page.click("#about")
-        expect(page.locator(".app-info")).to_contain_text("1.1.0")
+        expect(page.locator(".app-info")).to_contain_text("2.0.0")
         expect(page.locator("a[href='/licenses']")).to_be_visible()
         if not page.evaluate("fetch('/api/tools').then(r => r.json()).then(x => x.desktop)"):
             expect(page.locator("#quit")).to_have_count(0)

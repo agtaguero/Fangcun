@@ -8,4 +8,4 @@ Icon=io.fangcun.Office
 Terminal=false
 Categories=Office;
 StartupNotify=false
-X-AppImage-Version=1.1.0
+X-AppImage-Version=2.0.0

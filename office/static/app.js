@@ -65,9 +65,9 @@ const menus = {
   flow: '工作流',
   ...groups
 };
-const group = id => id.split('_')[0];
+const group = id => id === 'receipt_ledger' ? 'img' : id.split('_')[0];
 const badge = id => {
-  const [category, key] = id.split('_');
+  const [category, key] = id === 'receipt_ledger' ? ['img','inventory'] : id.split('_');
   return `<span class="badge ${category}">${icon(icons[key]?key:category)}</span>`;
 };
 const size = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KiB' : (n / 1048576).toFixed(1) + ' MiB';
@@ -144,7 +144,7 @@ function render() {
     const hits = ids.filter(id => [id, groups[group(id)], byId[id].name, byId[id].desc, byId[id].accept].join(' ').toLowerCase().includes(query));
     html = heading('搜索结果', hits.length, '<button class="link" data-tab="all">清除搜索</button>') + (hits.length ? grid(hits) : empty('没有匹配项，试试 PDF、合并或图片。'));
   } else if (tab === 'all') {
-    const shortcuts = [...new Set([...recent, 'sheet_reconcile', 'doc_merge', 'img_ocr', 'file_rename', 'img_compress', 'media_audio'])].slice(0, 6);
+    const shortcuts = [...new Set([...recent, 'sheet_reconcile', 'receipt_ledger', 'doc_merge', 'img_ocr', 'file_rename', 'media_audio'])].slice(0, 6);
     html = heading(recent.length ? '最近与常用' : '常用工具', null, '<button class="link" data-tab="star">我的收藏 ' + icon('go') + '</button>') + grid(shortcuts);
     for (const k in groups) html += heading(groups[k], buckets[k].length, `<button class="link" data-tab="${k}">查看全部 ${icon('go')}</button>`) + grid(buckets[k].slice(0, 6));
   } else if (tab === 'flow') {
@@ -254,7 +254,7 @@ function edit(end = false) {
   }, i) => {
     const t = byId[id];
     let warning = '';
-    if (id === 'img_ocr') warning = `<p class="note">已检测语言包：${safe(catalog.ocr.join('、')||'无')}。金额和编号请对照原件复核。</p>`;
+    if (id === 'img_ocr' || id === 'receipt_ledger') warning = `<p class="note">已检测语言包：${safe(catalog.ocr.join('、')||'无')}。金额和编号请对照原件复核。</p>`;
     if (group(id) === 'media' && !catalog.media) warning = '<p>请先安装 FFmpeg 和 ffprobe。</p>';
     return `${multi?`<div class="stephead"><b>${i+1}. ${t.name}</b><button data-remove="${i}" class="link">移除</button></div><p class="note">${safe(t.desc)}${i?' 输入：'+(t.accept||'任意文件')+'，'+t.min+'–'+t.max+' 个。':''}</p>`:''}
    ${warning}${sheet&&!i?'<div id="columnGuide" aria-live="polite"></div>':''}${t.fields.length?`<div class="fields">${t.fields.map(f=>field(f,options[f.key],i)).join('')}</div>`:''}`;
@@ -789,7 +789,7 @@ function exportFlow(flow) {
 }
 
 function guide() {
-  popup('使用指南', `<h3>先用示例试一遍</h3><p>选择工具，点击「载入示例文件」，检查参数后开始处理。多份结果会自动打包为 ZIP。</p>
+  popup('使用指南', `<h3>让方寸按规则处理文件</h3><p>进入自动化工作站，先试跑一套模拟账单。创建规则后，将文件放进专属收件目录。方寸运行期间能自动扫描、重试并保存结果。退出程序即停止监控，关闭网页后本机服务仍运行。</p><h3>分享前检查隐私</h3><p>在隐私脱敏页处理文字、表格、图片和 PDF。导出后逐页核对，自动识别可能遗漏内容。</p><h3>先用示例试一遍</h3><p>选择工具，点击「载入示例文件」，检查参数后开始处理。多份结果会自动打包为 ZIP。</p>
  <h3>怎样核对两份账单？</h3><p>先选择订单表，再选择结算表。方寸会预览前 6 行并建议匹配列，请核实两边的订单号和金额列。两边金额列均留空时，只比较笔数。多列匹配时，用逗号按相同顺序填写。</p>
  <p>如果平台从每笔订单扣费，例如每 100 元扣 0.60 元，请在左表手续费率中填写 0.6。勾选异常定位后，可以在结果中查找差异对应的原始行号。</p>
  <h3>怎样串联工具？</h3><p>在设置底部选择下一步，最多支持 6 步。每一步接收上一步的全部输出文件，请核对文件格式和数量。保存后可在工作流页面导出 JSON。</p>
@@ -801,7 +801,7 @@ function about() {
   const packages = catalog.ocr.filter(x => x !== 'osd').map(x=>lang[x] || x);
   popup('关于方寸',
     `<div class="app-info"><img src="/static/logo.svg" width="50" height="50" alt=""><div>
-      <b>方寸 · 办公工具箱</b><small>版本 ${safe(catalog.version || '1.1.0')} · ${catalog.desktop?'Linux 桌面版':'本机服务版'}</small>
+      <b>方寸 · 办公工具箱</b><small>版本 ${safe(catalog.version || '2.0.0')} · ${catalog.desktop?'Linux 桌面版':'本机服务版'}</small>
     </div></div>
     <h3>本机处理与隐私</h3>
     <p>文件和预览仅在本机处理，不会自动上传到云端。结果需手动下载。收藏、最近使用的工具和保存的工作流参数保存在当前浏览器。</p>
@@ -809,13 +809,13 @@ function about() {
      <div><b>文字识别 OCR</b><span class="${packages.length?'ready':''}">${safe(packages.join(' · ')||'未检测到语言包')}</span></div>
      <div><b>音视频 FFmpeg</b><span class="${catalog.media?'ready':''}">${catalog.media?'可用':'未检测到完整组件'}</span></div>
     </div>
-    <p>${catalog.desktop?'关闭页面后，本机服务仍会运行。保存结果后点击「退出方寸」，确认即可停止服务。':'如需停止本机服务，请在启动它的终端中按 Ctrl+C。'}</p>`,
+    <p>${catalog.desktop?'关闭网页后，已启用的规则仍会继续处理文件。保存结果后点击「退出方寸」，确认即可停止服务。':'如需停止本机服务，请在启动它的终端中按 Ctrl+C。'}</p>`,
     `<a href="/licenses" class="link button" target="_blank" rel="noopener noreferrer">第三方许可 ${icon('external')}</a>
     ${catalog.desktop ? `<button class="secondary" id="quit">${icon('quit')}退出方寸</button>`:''}`);
 }
 
 async function quitDesktop() {
-  if (catalog.desktop !== true || running || !confirm('确认退出方寸？本机服务将停止，请先保存其他窗口的处理结果。')) return;
+  if (catalog.desktop !== true || running || !confirm('确认退出方寸？自动监控和定时处理将停止，请先保存其他窗口的处理结果。')) return;
   const button = $('quit');
   running = button.disabled = $('close').disabled = true;
   try {
@@ -910,7 +910,7 @@ document.addEventListener('click', e => {
       document.body.classList.toggle('open');
       break;
     case 'try':
-      openFlow(demos[0]);
+      openFlow(demos.find(item => item.name === "扫描件装订成册"));
       loadSample();
       break;
     case 'create':

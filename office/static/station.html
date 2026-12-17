@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f8fc">
+  <title>自动化工作站 · 方寸办公</title>
+  <link rel="icon" href="/static/logo.svg">
+  <link rel="stylesheet" href="/static/station.css">
+  <script defer src="/static/station.js"></script>
+</head>
+<body>
+  <aside id="sidebar">
+    <a class="brand" href="/"><img width="36" height="36" src="/static/logo.svg" alt="">方寸办公</a>
+    <nav aria-label="工作站导航">
+      <small>自动化工作站</small>
+      <a href="#overview" data-page="overview"><i data-icon="dashboard"></i>工作概览</a>
+      <a href="#rules" data-page="rules"><i data-icon="flow"></i>自动化规则<span id="ruleCount"></span></a>
+      <a href="#queue" data-page="queue"><i data-icon="queue"></i>任务队列<span id="queueCount"></span></a>
+      <a href="#logs" data-page="logs"><i data-icon="clock"></i>运行日志</a>
+      <small>资源</small>
+      <a href="#templates" data-page="templates"><i data-icon="templates"></i>规则模板</a>
+      <button data-help><i data-icon="help"></i>使用指南</button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="local"><i data-icon="monitor"></i><div><b>本机运行</b><small id="version">方寸办公</small></div></div>
+      <a class="back" href="/"><i data-icon="back"></i>返回工具箱</a>
+    </div>
+  </aside>
+  <button aria-label="收起导航" id="shade"></button>
+  <div class="shell">
+    <header>
+      <button class="icon-btn" id="menu" aria-label="展开导航" aria-controls="sidebar" aria-expanded="false"><i data-icon="menu"></i></button>
+      <h1 id="title">工作概览</h1>
+      <span id="connection" class="status">正在连接</span>
+      <button id="refresh" class="icon-btn" aria-label="刷新工作站" title="刷新工作站"><i data-icon="refresh"></i></button>
+      <button id="newRule" class="primary" disabled><i data-icon="plus"></i>新建规则</button>
+    </header>
+    <main>
+      <div id="notice" class="warning" role="alert" hidden></div>
+      <div id="loading" role="status">正在读取本机规则和任务…</div>
+      <section id="overview" hidden>
+        <div class="hero">
+          <div class="hero-text">
+            <div class="eyebrow"><i data-icon="bolt"></i>自动化工作站</div>
+            <h2>放入文件，自动处理</h2>
+            <p>为收件目录设置规则，方寸会按顺序执行你的工作流。</p>
+            <div class="actions">
+              <select id="demoType" aria-label="选择试跑示例">
+                <option value="pair">订单与结算对账</option>
+                <option value="receipt">票据识别与去重</option>
+                <option value="images">批量处理图片</option>
+              </select>
+              <button id="demo" class="primary"><i data-icon="play"></i>试跑示例</button>
+              <button class="link" data-help>收件说明<i data-icon="next"></i></button>
+            </div>
+            <small>试跑会创建一条独立规则，并将示例文件放入它的收件目录。</small>
+          </div>
+          <svg class="scene" viewBox="0 0 435 197" aria-hidden="true" fill="none">
+            <defs>
+              <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#d4ccff"/></pattern>
+              <linearGradient id="folder" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b5a5ff"/><stop offset="1" stop-color="#7b64ec"/></linearGradient>
+              <linearGradient id="gear" x1="0" y1="0" x2=".7" y2="1"><stop stop-color="#937bff"/><stop offset="1" stop-color="#5138d4"/></linearGradient>
+            </defs>
+            <path fill="url(#dots)" d="M5 11h426v175H5z"/>
+            <g stroke="#9f8bf2" stroke-width="2" stroke-dasharray="4 6" stroke-linecap="round">
+              <path d="M77 106h103M230 102h34q15 0 15-15V62q0-15 15-15h39M249 102h15q15 0 15 15v17q0 15 15 15h40"/>
+            </g>
+            <g transform="rotate(-7 75 110)">
+              <path d="M25 82q0-8 8-8h23l10 10h39q8 0 8 8v44H25Z" fill="#5942ca"/>
+              <rect x="33" y="65" width="68" height="60" rx="6" fill="#e3dfff" stroke="#b9aeff" transform="rotate(-6 67 95)"/>
+              <rect x="41" y="65" width="65" height="58" rx="6" fill="#fff" stroke="#c6baff" transform="rotate(11 73 94)"/>
+              <path d="m58 77 30 6M56 85l21 4" stroke="#c4bbf7" stroke-width="3" stroke-linecap="round"/>
+              <path d="M20 93h95q4 0 3 5l-6 37q-1 8-9 8H35q-8 0-9-8l-9-37q-1-5 3-5" fill="url(#folder)" stroke="#8169eb"/>
+              <path d="M56 116h23" stroke="#ece9ff" stroke-width="5" stroke-linecap="round"/>
+            </g>
+            <g transform="translate(170 65)">
+              <rect x="2" y="5" width="72" height="72" rx="21" fill="#cfc7fa"/>
+              <rect width="72" height="72" rx="21" fill="url(#gear)" stroke="#fff" stroke-width="2"/>
+              <path d="M40 15 21 40h13l-2 17 19-25H38l2-17Z" fill="white" stroke="white" stroke-linejoin="round" stroke-width="3"/>
+            </g>
+            <g transform="rotate(7 356 48)">
+              <rect x="325" y="16" width="65" height="65" rx="16" fill="#d7d3fb"/>
+              <rect x="324" y="12" width="65" height="65" rx="16" fill="white" stroke="#dad6f7"/>
+              <rect x="340" y="28" width="33" height="33" rx="6" fill="#20ac82"/>
+              <path d="M340 40h33m-33 10h33m-21 11V40" stroke="white" stroke-width="2"/>
+            </g>
+            <g transform="rotate(-6 355 150)">
+              <rect x="325" y="120" width="65" height="65" rx="16" fill="#d7d3fb"/>
+              <rect x="324" y="116" width="65" height="65" rx="16" fill="white" stroke="#dad6f7"/>
+              <path d="M344 131h17l9 9v22q0 4-4 4h-22q-3 0-3-4v-28q0-3 3-3" fill="#fc826b"/>
+              <path d="M360 131v9h10" fill="#ffdcd1"/>
+              <path d="M348 149h15m-15 7h9" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+            </g>
+            <path d="m140 101 5 5-5 5m165-69 5 5-5 5m0 92 5 5-5 5" stroke="#7058d4" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="220" cy="31" r="5" fill="#b3a3fa"/>
+            <circle cx="135" cy="158" r="4" fill="#82cebe"/>
+          </svg>
+        </div>
+        <div id="metrics"></div>
+        <section id="quickRules"></section>
+        <div class="section-head"><h2>最近任务</h2><a href="#queue" class="link">全部任务<i data-icon="next"></i></a></div>
+        <div id="latest" class="paper"></div>
+      </section>
+      <section id="rules" hidden>
+        <div class="toolbar">
+          <label class="search"><i data-icon="search"></i><input type="search" id="ruleSearch" placeholder="搜索规则名称或目录" aria-label="搜索规则"></label>
+          <select id="ruleState" aria-label="规则状态"><option value="all">全部状态</option><option value="active">已启用</option><option value="paused">已暂停</option></select>
+          <a class="link" href="#templates"><i data-icon="templates"></i>从模板创建</a>
+        </div>
+        <div id="rulesList"></div>
+      </section>
+      <section id="queue" hidden>
+        <div class="toolbar">
+          <label class="search"><i data-icon="search"></i><input type="search" id="jobSearch" placeholder="搜索任务或文件名" aria-label="搜索任务"></label>
+          <select id="jobState" aria-label="任务状态"></select>
+          <select id="jobRule" aria-label="筛选所属规则"></select>
+        </div>
+        <div id="jobList" class="paper"></div>
+        <div id="jobPages" class="pages"></div>
+      </section>
+      <section id="logs" hidden>
+        <div class="toolbar">
+          <label class="search"><i data-icon="search"></i><input type="search" id="logSearch" placeholder="搜索日志内容" aria-label="搜索日志"></label>
+          <button id="copyLogs" class="secondary"><i data-icon="copy"></i>复制可见日志</button>
+        </div>
+        <div id="logList" class="paper"></div>
+      </section>
+      <section id="templates" hidden>
+        <div class="toolbar"><p>选用模板后，可调整步骤、参数和收件目录。</p>
+          <button class="secondary" data-import><i data-icon="upload"></i>导入工作流 JSON</button>
+        </div>
+        <div id="templatesList"></div>
+      </section>
+    </main>
+  </div>
+  <input type="file" id="flowFile" accept=".json,application/json" hidden>
+  <dialog id="editor" aria-labelledby="editTitle">
+    <form id="ruleForm" autocomplete="off">
+      <div class="modal-title"><h2 id="editTitle">新建规则</h2><button type="button" class="icon-btn" data-close aria-label="关闭编辑器"><i data-icon="close"></i></button></div>
+      <div class="editor-grid">
+        <section class="settings">
+          <h3><i data-icon="folder"></i>收件设置</h3>
+          <label class="field">规则名称<input type="text" id="ruleName" required maxlength="80" placeholder="例如 每日订单核对"></label>
+          <div id="trigger">
+            <label class="field">收件方式
+              <select id="mode"><option value="single">逐个处理 · 每份文件一个任务</option><option value="pair">成对处理 · 按文件名匹配</option><option value="batch">整批处理 · 一次处理所有匹配文件</option></select>
+            </label>
+            <div class="patterns">
+              <label class="field"><span id="patternLabel">匹配文件名</span><input type="text" id="pattern" required placeholder="例如 *.pdf" spellcheck="false"></label>
+              <label class="field" id="secondPattern">右表文件名<input type="text" id="rightPattern" placeholder="例如 结算-*.csv" spellcheck="false"></label>
+            </div>
+            <p id="patternHint" class="minor"></p>
+            <div class="schedule">
+              <label class="field">触发方式<select id="triggerType"><option value="watch">自动监测</option><option value="manual">仅手动扫描</option><option value="daily">每天定时</option><option value="weekly">每周定时</option></select></label>
+              <label class="field" id="weekdayField">星期<select id="weekday"><option value="0">周一</option><option value="1">周二</option><option value="2">周三</option><option value="3">周四</option><option value="4">周五</option><option value="5">周六</option><option value="6">周日</option></select></label>
+              <label class="field" id="timeField">本机时间<input type="time" id="triggerTime" step="60" value="09:00"></label>
+            </div>
+            <label class="check"><input type="checkbox" id="enabled" checked>保存后启用规则</label>
+          </div>
+          <div id="inboxHint" class="info"></div>
+        </section>
+        <section class="builder">
+          <div class="builder-head">
+            <h3><i data-icon="flow"></i>工作流<small id="stepCount"></small></h3>
+            <button type="button" class="link" data-import><i data-icon="upload"></i>导入 JSON</button>
+          </div>
+          <select id="chooseTemplate" aria-label="套用模板"></select>
+          <div id="stepsList"></div>
+          <select id="addStep" aria-label="添加处理步骤"></select>
+          <p class="minor">拖动左边的手柄或用箭头调整顺序。下一步会收到上一步的全部输出。</p>
+        </section>
+      </div>
+      <div id="editorError" class="warning" role="alert" hidden></div>
+      <div class="modal-actions">
+        <button type="button" class="link" id="exportFlow"><i data-icon="download"></i>导出工作流</button>
+        <button type="button" class="secondary" data-close>取消</button>
+        <button type="submit" class="primary" id="saveRule"><i data-icon="check"></i>保存规则</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="detail" aria-labelledby="detailTitle">
+    <div class="modal-title"><h2 id="detailTitle">任务详情</h2><button type="button" class="icon-btn" data-close aria-label="关闭详情"><i data-icon="close"></i></button></div>
+    <div id="detailBody"></div>
+    <div class="modal-actions" id="detailActions"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

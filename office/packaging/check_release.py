@@ -38,12 +38,14 @@ def check(image, captures):
         )
 
         def run(*args):
-            p = subprocess.run([exe, *args], cwd=root, env=env, capture_output=True, timeout=90)
+            p = subprocess.run(
+                [exe, *args], cwd=root, env=env, capture_output=True, timeout=90
+            )
             assert p.returncode == 0, p.stderr[-1000:]
             return p.stdout.decode()
 
-        assert "1.1.0" in run("--version")
-        assert "1.1.0" in run("--appimage-extract-and-run", "--version")
+        assert "2.0.0" in run("--version")
+        assert "2.0.0" in run("--appimage-extract-and-run", "--version")
         run("--install-desktop")
         link = root / "data/applications/io.fangcun.Office.desktop"
         assert str(exe) in link.read_text()
@@ -75,15 +77,23 @@ def check(image, captures):
                     time.sleep(0.1)
                 assert (root / "opened").exists(), (root / "log").read_bytes()[-1200:]
                 url = (root / "opened").read_text().strip()
-                assert url.startswith("http://127.0.0.1:") and url != "http://127.0.0.1:3000/"
+                assert (
+                    url.startswith("http://127.0.0.1:")
+                    and url != "http://127.0.0.1:3000/"
+                )
                 print("Desktop browser dispatch and port fallback OK", url, flush=True)
                 assert url in run("--no-browser")
                 catalog = json.load(network.open(url + "api/tools", timeout=10))
-                assert catalog["desktop"] and len(catalog["tools"]) == 46 and catalog["media"]
+                assert (
+                    catalog["desktop"]
+                    and len(catalog["tools"]) == 47
+                    and catalog["media"]
+                )
                 assert {"eng", "chi_sim"} <= set(catalog["ocr"])
                 notices = network.open(url + "licenses", timeout=10).read()
                 assert all(
-                    item in notices for item in [b"Tesseract", b"FFmpeg", b"uruntime", b"Python"]
+                    item in notices
+                    for item in [b"Tesseract", b"FFmpeg", b"uruntime", b"Python"]
                 )
                 print("Bundled engines, reuse and notices OK", flush=True)
                 with sync_playwright() as p:
@@ -101,13 +111,17 @@ def check(image, captures):
                     page.locator("[data-id=sheet_reconcile]").first.click()
                     page.click("#sample")
                     page.wait_for_selector(".fileline")
-                    expect(page.locator("#panel")).to_contain_text("A001", timeout=20000)
+                    expect(page.locator("#panel")).to_contain_text(
+                        "A001", timeout=20000
+                    )
                     page.locator("[data-key=trace]").check()
                     if captures:
                         page.screenshot(path=captures / "input.png")
                     page.click("#run")
                     page.wait_for_selector("#download")
-                    expect(page.locator("#panel")).to_contain_text("A002", timeout=20000)
+                    expect(page.locator("#panel")).to_contain_text(
+                        "A002", timeout=20000
+                    )
                     expect(page.locator("#rollup")).to_contain_text("81", timeout=20000)
                     if captures:
                         page.screenshot(path=captures / "result.png")
@@ -115,9 +129,55 @@ def check(image, captures):
                         page.click("#download")
                     with download.value.path().open("rb") as src:
                         workbook = load_workbook(src)
-                        assert len(workbook.sheetnames) == 4 and workbook["差异明细"].max_row == 5
+                        assert (
+                            len(workbook.sheetnames) == 4
+                            and workbook["差异明细"].max_row == 5
+                        )
                         assert "异常定位" in workbook.sheetnames
                     page.click("#close")
+                    page.set_viewport_size({"width": 390, "height": 844})
+                    if captures:
+                        page.screenshot(path=captures / "mobile.png")
+                    assert page.evaluate(
+                        "document.documentElement.scrollWidth <= innerWidth"
+                    )
+                    page.set_viewport_size({"width": 1440, "height": 970})
+                    page.locator('a[href="/station"]').last.click()
+                    page.wait_for_selector("#demo")
+                    if captures:
+                        page.screenshot(path=captures / "station-initial.png")
+                    page.click("#demo")
+                    page.locator("#detail").get_by_text("查看任务").click()
+                    download_link = page.locator(
+                        '#queue a[href*="/api/station/result/"]'
+                    ).first
+                    expect(download_link).to_be_visible(timeout=45000)
+                    with page.expect_download() as dl:
+                        download_link.click()
+                    with dl.value.path().open("rb") as src:
+                        demo = load_workbook(src)
+                        assert tuple(demo["差异明细"].values)[1][0] == "A002"
+                        demo.close()
+                    page.locator('[data-page="overview"]').first.click()
+                    expect(page.locator("#quickRules")).to_contain_text("订单与结算")
+                    page.mouse.move(2, 2)
+                    if captures:
+                        page.screenshot(path=captures / "station.png")
+                    page.goto(url)
+                    page.locator('a[href="/privacy/"]').first.click()
+                    page.click("#textExample")
+                    page.click("#redact")
+                    expect(page.locator("#textSave")).to_be_enabled(timeout=20000)
+                    clean = page.locator("#cleanText").input_value()
+                    assert clean and "sample@example.invalid" not in clean
+                    if captures:
+                        page.screenshot(path=captures / "privacy.png")
+                    print(
+                        "Station demo download and integrated privacy form OK",
+                        flush=True,
+                    )
+                    page.goto(url)
+                    page.wait_for_selector(".tool")
                     page.click("#about")
                     page.once("dialog", lambda d: d.accept())
                     page.click("#quit")

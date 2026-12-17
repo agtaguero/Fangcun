@@ -26,14 +26,14 @@ bash packaging/ocr/build.sh "$stage/ocr"
 ## 验证
 
 ```bash
-image="$stage/release/Fangcun-1.1.0-x86_64.AppImage"
+image="$stage/release/Fangcun-2.0.0-x86_64.AppImage"
 "$image" --appimage-offset
 "$image" --version
 "$image" --self-test
 "$image" cli --list
 ```
 
-`--self-test` 使用内置数据，执行 46 个工具与 5 个预设工作流，校验成功及输出非空。功能语义另由项目的单元测试验证。具备 Playwright、Chromium、openpyxl 和 desktop-file-utils 的构建机还可运行 `python3 packaging/check_release.py "$image" --captures /tmp/fangcun-screens`。测试临时复制成品至含中文和空格的目录，用临时 XDG 用户目录检查菜单安装与移除、转交浏览器的地址、端口冲突和实例复用，再用真正的 Chromium 验证预览、工作簿下载、退出与清理。它不会打开用户的默认浏览器。
+`--self-test` 使用内置数据，执行 47 个工具与 6 个预设工作流，校验成功及输出非空。另在临时目录跑通订单配对和隐私处理，共 55 项。功能语义另由项目的单元测试验证。具备 Playwright、Chromium、openpyxl 和 desktop-file-utils 的构建机还可运行 `python3 packaging/check_release.py "$image" --captures /tmp/fangcun-screens`。测试临时复制成品至含中文和空格的目录，用临时 XDG 用户目录检查菜单安装与移除、转交浏览器的地址、端口冲突和实例复用，再用真正的 Chromium 验证预览、工作簿下载、退出与清理。它不会打开用户的默认浏览器。
 
 ### AppImage 使用选项
 
@@ -44,8 +44,11 @@ image="$stage/release/Fangcun-1.1.0-x86_64.AppImage"
 | `--install-desktop` / `--remove-desktop` | 为当前用户添加或移除菜单及图标，不修改系统目录 |
 | `--appimage-extract-and-run` | 显式使用解压模式；运行时在无 FUSE 时也会自动回退 |
 | `--licenses` | 输出内嵌的第三方声明 |
+| `--station` / `--privacy` | 直接进入自动化工作站或隐私脱敏界面 |
 | `cli --info sheet_reconcile` | 查看指定工具名称、字段及默认值 |
 | `cli --flow 工作流.json -o 结果 文件1 文件2` | 在当前工作目录批处理，输出目录和输入路径由用户指定 |
+
+另用 `python3 packaging/check_v2.py "$image"` 运行 2.0 整体验收。测试使用独立临时用户目录，验证队列、收件配对、去重、下载、归档、退出重启和隐私子进程。构建时请保留与 office 同级的 privacy 源码，本项目的单独压缩包已附带该目录。
 
 本机服务只绑定 127.0.0.1，适用于信任当前电脑的单用户桌面。没有多用户访问控制。工作流参数和收藏属于浏览器站点数据，跨端口或换浏览器前请先导出 JSON。AppImage 本身不写入自身目录。
 

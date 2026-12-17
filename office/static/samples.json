@@ -13,6 +13,7 @@
  "doc_replace":[["letter.docx"],{"find":"方寸","replace":"示例公司"}],
  "doc_word_images":[["letter.docx"]],
  "doc":[["one.pdf"]],
+ "receipt_ledger":[["receipt-shop.pdf","receipt-scan.png","receipt-copy.pdf","receipt-shop.pdf"]],
  "img_ocr":[["bill.png"],{"layout":"block"}],
  "img":[["bill.png","bill2.png"]],
  "file_dedupe":[["a.txt","b.txt","a.txt"]],

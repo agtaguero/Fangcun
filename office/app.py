@@ -15,6 +15,13 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.concurrency import run_in_threadpool
 
 import engine
+import sys
+import workspace_api
+
+# In a source checkout privacy is a sibling project. The release ships it next to app.py.
+if not (engine.ROOT / "privacy" / "app.py").is_file():
+    sys.path.insert(0, str(engine.ROOT.parent))
+from privacy.app import app as privacy_app, busy as privacy_busy
 from version import VERSION
 from fastapi.responses import PlainTextResponse
 
@@ -38,7 +45,11 @@ class JobSlots:
         self.active -= 1
 
 
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(
+    docs_url=None, redoc_url=None, openapi_url=None, lifespan=workspace_api.lifespan
+)
+app.include_router(workspace_api.router)
+app.mount("/privacy", privacy_app)
 app.state.quit = None
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 slots = JobSlots(2)
@@ -52,6 +63,9 @@ def error(message, status=400):
 
 @app.middleware("http")
 async def check_request(request: Request, call_next):
+    if request.url.path.startswith("/privacy/"):
+        # This mount enforces its own stricter CSP, origin, size and upload checks.
+        return await call_next(request)
     if request.method == "POST":
         if (
             request.headers.get("x-fangcun") != "1"
@@ -91,7 +105,10 @@ def home():
 def catalog():
     try:
         langs = subprocess.check_output(
-            ["tesseract", "--list-langs"], timeout=4, stderr=subprocess.DEVNULL, text=True
+            ["tesseract", "--list-langs"],
+            timeout=4,
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).splitlines()[1:]
     except (OSError, subprocess.SubprocessError):
         langs = []
@@ -128,12 +145,16 @@ async def process(request: Request):
     async with slots:
         tmp = tempfile.TemporaryDirectory(prefix="fangcun-")
         try:
-            async with request.form(max_files=100, max_fields=1, max_part_size=64 * 1024) as form:
+            async with request.form(
+                max_files=100, max_fields=1, max_part_size=64 * 1024
+            ) as form:
                 files = form.getlist("files")
                 if not files or not all(isinstance(f, UploadFile) for f in files):
                     raise ValueError("请选择文件。")
                 steps = json.loads(str(form.get("steps", "[]")))
-                result = await run_in_threadpool(perform, Path(tmp.name).resolve(), files, steps)
+                result = await run_in_threadpool(
+                    perform, Path(tmp.name).resolve(), files, steps
+                )
             return FileResponse(
                 result,
                 media_type="application/octet-stream",
@@ -177,7 +198,13 @@ preview_slots = JobSlots(2)
 
 
 def jobs_in_progress():
-    return bool(slots.active or preview_slots.active)
+    station = getattr(app.state, "station", None)
+    return bool(
+        slots.active
+        or preview_slots.active
+        or privacy_busy()
+        or (station and station.busy)
+    )
 
 
 def preview_file(f, sheet):
@@ -204,10 +231,14 @@ async def preview(request: Request):
         return error("正在预览其他文件，请稍后重试。", 429)
     async with preview_slots:
         try:
-            async with request.form(max_files=1, max_fields=1, max_part_size=1024) as form:
+            async with request.form(
+                max_files=1, max_fields=1, max_part_size=1024
+            ) as form:
                 file = form.get("file")
                 if not isinstance(file, UploadFile):
                     raise ValueError("请选择要预览的表格。")
-                return await run_in_threadpool(preview_file, file, form.get("sheet", ""))
+                return await run_in_threadpool(
+                    preview_file, file, form.get("sheet", "")
+                )
         except (ValueError, OverflowError) as exc:
             return error(str(exc)[:500])

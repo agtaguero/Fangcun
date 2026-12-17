@@ -1504,3 +1504,42 @@ dialog.table-result {
     transition: none !important
   }
 }
+
+.apps {
+  display:grid;
+  row-gap:4px;
+  padding-bottom:13px;
+  border-bottom:1px solid var(--line)
+}
+.apps a {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:10px 13px;
+  border-radius:10px;
+  color:#454a64;
+  font-weight:550
+}
+.apps a:hover {color:var(--blue);background:#f6f5ff}
+.apps a:first-child svg {color:var(--blue)}
+.apps a:last-child svg {color:#11816e}
+.apps small {
+  margin-left:auto;
+  background:#f0edff;
+  color:#614bcf;
+  font:600 11px/1.7 system-ui;
+  padding:1px 6px;
+  border-radius:6px
+}
+.start-actions {display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+.start-actions #try,.start-actions a {font-size:13px;padding:8px 14px;margin:0;height:38px}
+.start-actions a span {font-size:17px}
+@media(max-height:820px) {
+ .apps {row-gap:1px;padding-bottom:6px}
+ .apps a,nav button,.end button {padding:7px 12px}
+ nav {padding:6px 0}
+}
+@media(max-width:500px) {
+ .start-actions {gap:7px}
+ .start-actions #try,.start-actions a {padding-inline:10px}
+}

@@ -104,7 +104,7 @@ def flyer(tmp):
     reader = PdfReader(target)
     assert len(reader.pages) == 1
     text = reader.pages[0].extract_text()
-    for token in ("A003", "81.00", "166.50", "x86_64", "46", "方寸"):
+    for token in ("A003", "81.00", "166.50", "x86_64", "47", "方寸"):
         assert token in "".join(text.split()), (token, text)
     return target
 

@@ -32,14 +32,17 @@ def fetch(cache, download):
         name, digest, url = line.split()
         path = cache / name
         if download and not path.exists():
-            subprocess.run(["curl", "-fsSL", "--retry", "2", url, "-o", str(path)], check=True)
+            subprocess.run(
+                ["curl", "-fsSL", "--retry", "2", url, "-o", str(path)], check=True
+            )
         check(path, digest)
     if download:
         for f in ["unsq-src.tar.gz", "sqfuse-src.tar.gz"]:
             with tarfile.open(cache / f) as source:
                 source.extractall(cache, filter="data")
         subprocess.run(
-            [sys.executable, str(HERE / "fetch_runtime_sources.py"), str(cache)], check=True
+            [sys.executable, str(HERE / "fetch_runtime_sources.py"), str(cache)],
+            check=True,
         )
     for line in (HERE / "runtime-libraries.sha256").read_text().splitlines():
         digest, key = line.split()
@@ -102,7 +105,7 @@ def python_tree(cache, build, folder, wheels):
             "-I",
             "-B",
             "-c",
-            "import fastapi, uvicorn, pydantic, openpyxl, pypdf, pypdfium2, docx; from PIL import Image, ImageFont",
+            "import fastapi, uvicorn, pydantic, openpyxl, pypdf, pypdfium2, docx, sqlite3; from PIL import Image, ImageFont",
         ],
         check=True,
     )
@@ -179,7 +182,16 @@ def package(args, work):
     python_tree(cache, work, folder, args.wheels)
     app = folder / APP
     app.mkdir(parents=True)
-    for f in ["version.py", "app.py", "engine.py", "cli.py", "launcher.py", "tests/smoke.py"]:
+    for f in [
+        "version.py",
+        "app.py",
+        "engine.py",
+        "cli.py",
+        "launcher.py",
+        "workspace_api.py",
+        *sorted(p.name for p in ROOT.glob("station*.py")),
+        "tests/smoke.py",
+    ]:
         (app / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / f, app / f)
     for name in ["plugins", "static", "tessdata"]:
@@ -188,6 +200,17 @@ def package(args, work):
             app / name,
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".*", "*.bak"),
         )
+    # The privacy toolbox is also usable as a standalone source project.
+    privacy = ROOT.parent / "privacy"
+    if not (privacy / "app.py").is_file():
+        privacy = ROOT / "privacy"
+    shutil.copytree(
+        privacy / "static",
+        app / "privacy/static",
+        ignore=shutil.ignore_patterns(".*", "*.bak"),
+    )
+    for file in privacy.glob("*.py"):
+        shutil.copy2(file, app / "privacy" / file.name)
     for name, path, commands in [
         ("media", args.media, ["ffmpeg", "ffprobe"]),
         ("ocr", args.ocr, ["tesseract"]),
@@ -201,7 +224,9 @@ def package(args, work):
     (app / "fonts").mkdir()
     shutil.copy2(FONT, app / "fonts" / FONT.name)
     shutil.copy2(HERE / "AppRun", folder / "AppRun")
-    shutil.copy2(HERE / "io.fangcun.Office.desktop", folder / "io.fangcun.Office.desktop")
+    shutil.copy2(
+        HERE / "io.fangcun.Office.desktop", folder / "io.fangcun.Office.desktop"
+    )
     shutil.copy2(app / "static/logo.svg", folder / "io.fangcun.Office.svg")
     (folder / ".DirIcon").symlink_to("io.fangcun.Office.svg")
     (folder / "usr/bin").mkdir()
@@ -214,8 +239,8 @@ def package(args, work):
             "-I",
             "-B",
             "-c",
-            "import json,sys; sys.path.insert(0, sys.argv[1]); import engine; "
-            'assert len(engine.TOOLS)==46; engine.manifest.write_text(json.dumps(engine.TOOLS,ensure_ascii=False),encoding="utf8")',
+            "import json,sys; sys.path.insert(0, sys.argv[1]); import engine, app, station, privacy.app; "
+            'assert len(engine.TOOLS)==47; engine.manifest.write_text(json.dumps(engine.TOOLS,ensure_ascii=False),encoding="utf8")',
             str(app),
         ],
         check=True,
@@ -244,7 +269,9 @@ def package(args, work):
     for p in [folder, *folder.rglob("*")]:
         if not p.is_symlink():
             p.chmod(
-                0o755 if p.is_dir() or (p.stat().st_mode & 0o111) or p.name == "AppRun" else 0o644
+                0o755
+                if p.is_dir() or (p.stat().st_mode & 0o111) or p.name == "AppRun"
+                else 0o644
             )
     subprocess.run([str(folder / "AppRun"), "--version"], check=True)
     tool = work / "appimagetool"

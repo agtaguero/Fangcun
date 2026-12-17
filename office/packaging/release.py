@@ -25,9 +25,14 @@ def digest(path):
 
 
 def runtime_sources(cache, target):
-    files = {name: HERE / name for name in (
-        "inputs.tsv", "runtime-libraries.sha256", "fetch_runtime_sources.py"
-    )}
+    files = {
+        name: HERE / name
+        for name in (
+            "inputs.tsv",
+            "runtime-libraries.sha256",
+            "fetch_runtime_sources.py",
+        )
+    }
     files["README.md"] = HERE / "runtime-README.md"
     for line in (HERE / "inputs.tsv").read_text().splitlines():
         name, sha, url = line.split()
@@ -54,7 +59,12 @@ def archive(path, directory, items):
     partial = path.with_suffix(".partial")
     with zipfile.ZipFile(partial, "w") as out:
         for name, file in sorted(items.items()):
-            info = zipfile.ZipInfo(directory + "/" + name, time.gmtime((path.parent / f"{PRODUCT}-x86_64.AppImage").stat().st_mtime)[:6])
+            info = zipfile.ZipInfo(
+                directory + "/" + name,
+                time.gmtime(
+                    (path.parent / f"{PRODUCT}-x86_64.AppImage").stat().st_mtime
+                )[:6],
+            )
             info.create_system = 3
             executable = name.endswith((".sh", ".AppImage", "/AppRun"))
             info.external_attr = (stat.S_IFREG | (0o755 if executable else 0o644)) << 16
@@ -90,18 +100,32 @@ def main():
     runtime = folder / "fangcun-runtime-sources.tar"
     runtime_sources(args.cache, runtime)
     customer = {
-        app.name: app, notice.name: notice, "QuickStart.html": HERE / "QuickStart.html",
-        "logo.svg": ROOT / "static/logo.svg", "result.png": ROOT / "docs/result.png",
-        "sources/" + MEDIA: media, "sources/" + runtime.name: runtime,
+        app.name: app,
+        notice.name: notice,
+        "QuickStart.html": HERE / "QuickStart.html",
+        "logo.svg": ROOT / "static/logo.svg",
+        "result.png": ROOT / "docs/result.png",
+        "sources/" + MEDIA: media,
+        "sources/" + runtime.name: runtime,
     }
-    assets = {p.name: p for p in (ROOT / "sales").iterdir()
-              if p.is_file() and p.suffix in {".pdf", ".html", ".png", ".xlsx", ".md"}}
-    customer.update({k: p for k, p in assets.items() if p.suffix in {".xlsx", ".pdf"}})
+    assets = {
+        p.name: p
+        for p in (ROOT / "sales").iterdir()
+        if p.is_file() and p.suffix in {".pdf", ".html", ".png", ".xlsx", ".md"}
+    }
+    customer.update({k: p for k, p in assets.items() if p.suffix == ".xlsx"})
     customer["SHA256SUMS"] = "".join(
         f"{digest(p)}  {name}\n" for name, p in sorted(customer.items())
     ).encode()
     archive(folder / f"{PRODUCT}-customer.zip", PRODUCT, customer)
-    for name in ("desktop.png", "reconcile.png", "result.png"):
+    for name in (
+        "desktop.png",
+        "reconcile.png",
+        "result.png",
+        "station.png",
+        "privacy.png",
+        "mobile.png",
+    ):
         assets[name] = ROOT / "docs" / name
     archive(folder / f"{PRODUCT}-sales.zip", "Fangcun-sales", assets)
 

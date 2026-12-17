@@ -1,4 +1,5 @@
 [
+ {"name":"票据登记与查重","steps":[{"id":"receipt_ledger"}]},
  {"name":"扫描件装订成册","steps":[{"id":"img_scan"},{"id":"img_pdf"}]},
  {"name":"商品图片批量处理","steps":[{"id":"img_resize","options":{"width":1200,"height":1200}},{"id":"img_watermark","options":{"text":"样张"}},{"id":"img_compress"},{"id":"file_rename","options":{"prefix":"商品-"}}]},
  {"name":"订单汇总与去重","steps":[{"id":"sheet_merge","options":{"source":false}},{"id":"sheet_clean"},{"id":"sheet_dedupe"}]},
