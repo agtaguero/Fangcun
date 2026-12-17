@@ -13,13 +13,17 @@
 <aside id="side">
 <a class="brand" href="/"><img src="/static/logo.svg" width="36" height="36" alt="">方寸<span>办公工具箱</span></a>
 <nav id="nav" aria-label="工具导航"></nav>
-<div class="end"><button id="guide">使用指南</button><small id="env">正在连接本机服务…</small></div>
+<div class="end">
+<button id="guide" disabled>使用指南</button>
+<button id="about" disabled>关于方寸</button>
+<small id="env">正在连接本机服务…</small>
+</div>
 </aside>
 <button id="veil" aria-label="关闭导航"></button>
 <div id="shell">
 <header><button id="menu" aria-label="打开导航"></button>
 <label class="search"><span id="lens"></span><input id="q" type="search" placeholder="搜索工具、功能或格式" aria-label="搜索工具" autocomplete="off"><kbd>/</kbd></label>
-<button class="primary" id="create">新建工作流</button>
+<button class="primary" id="create" disabled>新建工作流</button>
 </header>
 <main>
 <section class="banner" id="hero" hidden>

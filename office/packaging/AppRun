@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+umask 077
+base="${APPDIR:-$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)}"
+app="$base/usr/lib/fangcun"
+export FANGCUN_SYSTEM_PATH="${PATH:-/usr/bin:/bin}"
+export PATH="$base/usr/media/bin:$base/usr/ocr/bin:$FANGCUN_SYSTEM_PATH"
+export TESSDATA_PREFIX="$app/tessdata"
+unset PYTHONPATH PYTHONHOME PYTHONSTARTUP PYTHONSAFEPATH PYTHONUSERBASE
+export PYTHONNOUSERSITE=1 PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1
+exec "$base/usr/python/bin/python3.12" -s -B -X utf8 "$app/launcher.py" "$@"

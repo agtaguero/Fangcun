@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方寸办公工具箱 · 快速开始</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:880px;padding:40px 5vw;background:#f7f8fc;font:16px/1.8 system-ui,sans-serif;color:#21263d}section{margin:26px 0;padding:24px 30px;background:#fff;border-radius:18px;border:1px solid #e5e5f2;break-inside:avoid}header{display:flex;align-items:center;gap:14px;font-size:20px;font-weight:700}header small{margin-left:auto;color:#6753c6;font-size:13px}h1{font-size:32px;line-height:1.25;margin:35px 0 9px}h2{font-size:20px;margin:0 0 9px}p{margin:5px 0 12px}b,a{color:#5140cd}small,footer{color:#656982}pre{padding:16px 20px;color:#f1f3ff;border-radius:12px;background:#222744;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;font-size:14px}li{margin:5px 0}ol,ul{padding-left:22px}code{overflow-wrap:anywhere}details{border-top:1px solid #edeef7;padding:9px 0}summary{cursor:pointer;color:#5140cd;font-weight:600}img{width:100%;border:1px solid #e4e6f6;border-radius:12px}header img{width:42px}footer{font-size:13px}a{display:inline-block} @media print{section{padding:15px}body{padding:2%;font-size:13px}pre{color:black}img:not(header img){width:65%}}
+</style>
+<header><img src="logo.svg" alt="">方寸办公工具箱<small>1.1.0 · Linux x86_64</small></header>
+<h1>第一次使用，从一份示例开始</h1>
+<p>46 个工具和 5 条工作流都能离线运行。软件使用本机默认浏览器显示界面，文件由本机临时处理，无需账号、Python 环境或 API 密钥。</p>
+<section><h2>01　启动方寸</h2>
+<p>先解压整个安装包，进入解压后的文件夹。右键点击 <code>Fangcun-1.1.0-x86_64.AppImage</code>，在属性或权限中允许作为程序执行，之后双击即可。请使用日常桌面账号，无需 sudo。</p>
+<p>也可在当前文件夹打开终端运行</p>
+<pre>chmod +x Fangcun-1.1.0-x86_64.AppImage
+./Fangcun-1.1.0-x86_64.AppImage</pre>
+<p>浏览器没有自动打开时，访问终端显示的 <b>http://127.0.0.1:端口/</b>。默认端口 3000，如被占用会自动改用空闲端口。没有 FUSE 时自动解压至临时目录，启动可能需多等几秒。</p>
+<small>需要带桌面浏览器的 64 位 x86 Linux 电脑，建议 Ubuntu 22.04 / 24.04 或 Debian 12 / 13。请预留 4 GB 临时空间。ARM、Windows、macOS 和 Android 不能直接运行本文件。</small></section>
+<section><h2>02　试做一次对账</h2>
+<ol><li>在「两表对账」中点击「载入示例文件」。预览左、右表，检查匹配列为订单号、金额列为金额。</li><li>保持手续费和容差为 0，勾选异常原行定位，再点「开始处理」。</li><li>总共 8 个订单号，4 组待查。左表减右表为 81 元。A003 退款后一致但笔数不同，单看金额会漏掉这组。差额仍需结合账期和结算规则复核。</li><li>点击「下载结果」，查看明细和异常原行。确认无误后，在设置里保存工作流，下次只需换一批数据。</li></ol>
+<img src="result.png" alt="内置示例的对账结果截图">
+</section>
+<section><h2>03　管理文件与退出</h2>
+<ul><li>单次输入合计最多 200 MiB，整条流程限时 5 分钟。多份结果自动打包。只输出副本，请在关闭窗口前保存结果。</li><li>表格工具保留数据和已计算的公式值。PDF 转 Word 主要提取文字。扫描件、金额和编号请人工复核。</li><li>收藏、工具使用记录和工作流保存在当前浏览器中。更换浏览器、地址或电脑前先导出工作流 JSON。程序不在云端保存这些设置。</li><li>关闭网页后服务仍在运行。点击「关于与退出」中的「退出方寸」停止服务，或在启动终端按 Ctrl+C。</li></ul>
+</section>
+<section><h2>常见问题</h2>
+<details><summary>如何添加或移除桌面菜单入口？</summary><p>先把 AppImage 移到固定位置，再在文件所在目录执行第一条命令。第二条命令移除菜单入口。无需保留桌面入口时可直接双击软件。</p>
+<pre>./Fangcun-1.1.0-x86_64.AppImage --install-desktop
+./Fangcun-1.1.0-x86_64.AppImage --remove-desktop</pre>
+</details>
+<details><summary>无法挂载或启动时怎么处理？</summary><p>先运行 <code>uname -m</code> 确认结果为 x86_64。请把文件放在允许执行程序的本地目录中，确保临时目录也允许执行。在受管电脑上请联系管理员。如需手动解压运行，可执行</p>
+<pre>./Fangcun-1.1.0-x86_64.AppImage --appimage-extract-and-run</pre></details>
+<details><summary>能从命令行处理文件或诊断环境吗？</summary><p>下面依次列出命令行工具和运行内置样例自检。无需选择私人文件。</p>
+<pre>./Fangcun-1.1.0-x86_64.AppImage cli --list
+./Fangcun-1.1.0-x86_64.AppImage --self-test</pre>
+<p>若自检失败，向软件提供方说明系统版本、软件版本和失败项即可。请勿发送含真实账单、原文或个人信息的文件。</p></details>
+<details><summary>如何更新和卸载？</summary><p>先导出需要保留的工作流，退出方寸。更新时换成新版 AppImage，若使用菜单入口请重新安装。卸载时先移除可选菜单入口，再移走程序文件。浏览器中的站点数据按需另行清理，注意同一地址可能还有其他程序存储的数据。</p></details></section>
+<footer>第三方组件保留各自许可。详见安装包内的 <a href="THIRD-PARTY-NOTICES.txt">第三方声明</a> 和 sources 目录。请仅处理可信文件，并保留原始备份。</footer></html>

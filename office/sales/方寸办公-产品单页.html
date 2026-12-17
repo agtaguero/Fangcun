@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方寸办公工具箱 · 从两表对账到逐笔回查</title>
+<!-- 编辑正文后可用 Chromium 打印。选择 A4 纵向、无边距、100% 缩放，开启背景图形并关闭页眉页脚。 -->
+<style>
+@page { size: A4 portrait; margin: 0; }
+:root {
+  --ink:#202338; --muted:#555e75; --blue:#5946db; --pale:#f1efff;
+  --line:#e1e3ee; --mint:#117660; --amber:#ad4824;
+}
+* {box-sizing:border-box}
+html, body, p, h1, h2, h3 {margin:0}
+body {
+  font:14px/1.55 "Noto Sans CJK SC","PingFang SC","Microsoft Yahei",sans-serif;
+  color:var(--ink); background:#edf0f8;
+  font-variant-numeric:tabular-nums; -webkit-print-color-adjust:exact; print-color-adjust:exact;
+}
+.page {
+  position:relative; margin:0 auto; width:210mm; height:296.5mm;
+  background:white; padding:39px 49px 36px; display:flex;
+  flex-flow:column nowrap; justify-content:space-between;
+}
+.page>* {flex:none}
+header, .brand, .platform, .subhead, .metrics, .total, .more, .steps, .steps span {display:flex;align-items:center}
+header,.subhead,.more,.steps {justify-content:space-between}
+header {padding-bottom:18px; border-bottom:1px solid var(--line)}
+.brand {gap:9px}
+.brand svg {width:37px;height:37px}
+.brand b {font-size:24px;letter-spacing:-1px}
+.brand span {font-size:15px;color:var(--muted);letter-spacing:1px}
+.platform {font:600 13px/1.3 "Liberation Sans","Noto Sans CJK SC",sans-serif; gap:12px; color:var(--muted)}
+.platform span {border-left:1px solid #cdd1e0;padding-left:12px;font-weight:500}
+.intro {display:grid;grid-template-columns:322px auto;column-gap:14px;align-items:center}
+h1 {font-size:46px;line-height:1.21;letter-spacing:-1.7px}
+h1 span {color:var(--blue)}
+.lead {font-size:14.5px;color:#41495f;line-height:1.85;margin-top:17px}
+.illus {position:relative;height:224px}
+.backdrop {position:absolute;inset:0;width:100%;height:100%}
+.slip {
+  position:absolute; width:155px; background:white; border:1px solid #d7d9ef;
+  border-radius:10px; padding:14px; box-shadow:0 7px 18px #39357915;
+  font-size:11.8px; color:var(--muted);
+}
+.order {left:9px;top:15px; transform:rotate(-4deg)}
+.payment {right:6px;top:43px;transform:rotate(4deg)}
+.slip i {font:700 13px/1.2 "Liberation Sans",Arial,sans-serif; color:var(--blue);font-style:normal}
+.slip .top {font-size:12.5px;color:var(--blue);font-weight:700;border-bottom:1px solid #ebe9f9;margin-bottom:7px;padding-bottom:9px}
+.slip div {display:flex;align-items:center;justify-content:space-between;gap:3px;line-height:2.1}
+.slip .sum {border-top:1px dashed #b8bdd7;margin-top:8px;padding-top:9px;color:var(--ink);line-height:1.5;font-size:13px}
+.slip .sum strong {font:700 19px/1.1 "Liberation Sans",Arial,sans-serif}
+.slip .sum b {color:var(--blue)}
+.slip .faint {color:#a44023}
+.payment .top,.payment i,.payment .sum b {color:var(--mint)}
+.payment .status {font-size:11.5px;color:var(--mint); gap:5px;justify-content:flex-start}
+.payment .status svg {width:12px;height:12px}
+.transfer {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:41px;height:41px}
+.subhead {margin-bottom:13px}
+h2 {font-size:21px;line-height:1.4;letter-spacing:-.45px}
+.subhead small {font-size:12px;color:var(--muted)}
+.metrics {
+  background:#4935be; color:white; border-radius:12px; padding:20px 23px;
+  background-image:linear-gradient(106deg,#4533ba,#5b47dc 58%,#5140ce);
+}
+.metric {
+  flex:1; display:flex;align-items:baseline;justify-content:center;gap:7px;
+  border-left:1px solid #ffffff44;line-height:1.2
+}
+.metric:first-child {border:none;flex:.87}
+.metric:last-child {flex:1.27}
+.metric strong {font:700 35px/1 "Liberation Sans",Arial,sans-serif;letter-spacing:-.7px}
+.metric b {font-size:14px; margin-left:-4px}
+.metric span {font-size:14px;color:#f6f4ff}
+table {width:100%;border-collapse:collapse;text-align:right;table-layout:fixed;margin-top:10px;font-size:14px}
+td,th {height:37px;vertical-align:middle;border-bottom:1px solid var(--line);padding:0 9px}
+th {font-size:12.5px;font-weight:500;color:var(--muted);height:34px}
+td:not(:nth-child(2)):not(:last-child) {font:15px/1.2 "Liberation Sans",Arial,sans-serif}
+td:first-child,th:first-child,td:nth-child(2),th:nth-child(2) {text-align:left}
+td:first-child {font-weight:700!important;color:#30344d}
+td:nth-child(2) {color:#713a22;font-size:13px}
+td:last-child {font-size:13px}
+tr.focus-row {background:#f5f3ff}
+tr.focus-row td:first-child,tr.focus-row td:nth-child(2) {color:#4633b9;font-weight:700}
+td.empty {color:#9098ac}
+.total {justify-content:space-between;margin-top:11px;font-size:12.2px;line-height:1.65;color:var(--muted)}
+.total b {color:#363d59;font-weight:500}
+.benefits {display:grid;grid-template-columns:repeat(3,1fr);column-gap:21px}
+.benefits article {min-width:0}
+.benefits h3 {font-size:16px;display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.benefits svg {width:21px;height:21px;stroke:var(--blue);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.benefits p {font-size:13.4px;color:#50576e;line-height:1.8}
+footer {display:flex;flex-direction:column;gap:18px}
+.more {display:block;padding:19px 23px;background:#f3f2ff;border-radius:12px}
+.more h2 {font-size:18px;color:#372d87}
+.more p {font-size:13.5px;line-height:1.8;color:#454766;margin-top:6px}
+.steps {line-height:1.6; font-size:12.5px; color:#485168}
+.steps b {color:var(--blue);font-weight:700}
+.steps span {gap:6px}
+.steps svg {height:16px;width:16px;stroke:var(--blue);fill:none;stroke-width:1.8}
+@media print {body{background:white}.page {margin:0}}
+@media screen {.page{box-shadow:0 4px 28px #30396920;margin:24px auto}}
+</style>
+</head>
+<body>
+<main class="page">
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 48 48" aria-label="方寸" role="img">
+      <defs><linearGradient id="g" x1="0" x2=".9" y2="1"><stop stop-color="#8A7BFF"/><stop offset="1" stop-color="#4D3ADB"/></linearGradient></defs>
+      <rect width="48" height="48" rx="14" fill="url(#g)"/>
+      <path fill="#fff" d="M11 12h27l-7 7H18v12l-7 7z"/><path fill="#d4ccff" d="M21 22h16L21 38z"/>
+    </svg>
+    <b>方寸</b><span>办公工具箱</span>
+  </div>
+  <div class="platform">Linux 64 位 · x86_64 <span>AppImage</span></div>
+</header>
+<section class="intro">
+  <div>
+    <h1>金额对得上，<br><span>笔数却不同。</span></h1>
+    <p class="lead">同一笔订单，商家记录了收款和退款，<br>平台合并结算。方寸帮你找出这类差异，<br>直接查到两份账单里的原始行。</p>
+  </div>
+  <div class="illus" aria-label="模拟订单 A003 的订单与结算记录">
+    <svg class="backdrop" viewBox="0 0 360 224" aria-hidden="true">
+      <path fill="#f1efff" d="M31 164C-12 100 74 5 162 5s169 36 186 118c12 58-48 97-141 97-75 0-145-11-176-56Z"/>
+      <path d="M17 198c34 6 106 3 150-70S267 1 334 14" fill="none" stroke="#aa9ef5" stroke-width="1.5" stroke-dasharray="4 5"/>
+      <g fill="none" stroke="#9183ed" stroke-width="2" stroke-linecap="round">
+        <path d="M290 10v14m-7-7h14M52 196v12m-6-6h12"/>
+      </g>
+    </svg>
+    <div class="slip order">
+      <div class="top">订单记录 <i>A003</i></div>
+      <div>第 4 行 <span>186.50</span></div>
+      <div>第 5 行 <span class="faint">−20.00</span></div>
+      <div class="sum"><b>2 笔</b><strong>166.50</strong></div>
+    </div>
+    <div class="slip payment">
+      <div class="top">结算记录 <i>A003</i></div>
+      <div>第 4 行 <span>166.50</span></div>
+      <div class="status">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#d6f5eb"/><path d="m4 8 2.6 2.7 5.2-5.4" stroke="#117660" fill="none" stroke-width="1.8"/></svg>合并入账
+      </div>
+      <div class="sum"><b>1 笔</b><strong>166.50</strong></div>
+    </div>
+    <svg class="transfer" viewBox="0 0 44 44" aria-hidden="true">
+      <circle cx="22" cy="22" r="21" fill="#5946db" stroke="white" stroke-width="3"/>
+      <path d="M13 22h17m-6-6 6 6-6 6" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </div>
+</section>
+<section class="case">
+  <div class="subhead"><h2>两表对账 · 模拟账单实测</h2><small>按订单号匹配　/　金额单位为元</small></div>
+  <div class="metrics">
+    <div class="metric"><span>共核对</span><strong>8</strong><b>组</b></div>
+    <div class="metric"><span>需复核</span><strong>4</strong><b>组</b></div>
+    <div class="metric"><span>总差额</span><strong>81.00</strong><b>元</b></div>
+  </div>
+  <table aria-label="四组差异明细，原行号按订单表与结算表顺序展示">
+    <colgroup><col style="width:12%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:14%"><col style="width:29%"></colgroup>
+    <thead><tr><th>订单号</th><th>核对结果</th><th>订单金额</th><th>结算金额</th><th>差额</th><th>原行号（订单 / 结算）</th></tr></thead>
+    <tbody>
+      <tr><td>A002</td><td>金额不符</td><td>238.00</td><td>228.00</td><td>+10.00</td><td>3 / 3</td></tr>
+      <tr class="focus-row"><td>A003</td><td>笔数不符</td><td>166.50</td><td>166.50</td><td>0.00</td><td>4、5 / 4</td></tr>
+      <tr><td>A006</td><td>仅订单表</td><td>120.00</td><td class="empty">—</td><td>+120.00</td><td>8 / —</td></tr>
+      <tr><td>A008</td><td>仅结算表</td><td class="empty">—</td><td>49.00</td><td>−49.00</td><td>— / 8</td></tr>
+    </tbody>
+  </table>
+  <div class="total"><b>全部订单 826.20 元 − 全部结算 745.20 元 = 81.00 元</b><span>示例未扣手续费，差额需结合账期与退款记录核实。</span></div>
+</section>
+<section class="benefits">
+  <article>
+    <h3><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M15 9v11"/></svg>先预览，再选列</h3>
+    <p>从 Excel 或 CSV 里选择列名。<br>同一订单号出现在多家店时，<br>可加上店名一起匹配。</p>
+  </article>
+  <article>
+    <h3><svg viewBox="0 0 24 24"><path d="m5 19 14-14"/><circle cx="6.5" cy="6.5" r="3"/><circle cx="17.5" cy="17.5" r="3"/></svg>核对扣费后到账额</h3>
+    <p>按交易金额逐笔估算手续费，<br>再核对到账额。设置金额容差<br>后，仍会标出笔数差异。</p>
+  </article>
+  <article>
+    <h3><svg viewBox="0 0 24 24"><path d="M11 20H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4M7 7h8M7 11h3M19 19l3 3"/><circle cx="16" cy="16" r="4.5"/></svg>回查每条异常</h3>
+    <p>在 Excel 的「异常定位」表里，<br>按订单号筛选，查到来源文件、<br>工作表和原始行号。</p>
+  </article>
+</section>
+<footer>
+  <div class="more">
+    <h2>46 个本地工具，5 条预设工作流</h2>
+    <p>表格去重、PDF 装订、图片文字识别、文件批量改名、音视频转换，都能在本机完成。<br>把常用步骤保存为工作流，下次换一批文件继续用。</p>
+  </div>
+  <div class="steps">
+    <span><b>试用内置样例</b><svg viewBox="0 0 20 20"><path d="M2 10h15m-6-6 6 6-6 6"/></svg>两表对账 · 载入示例文件 · 勾选异常定位</span>
+    <span>一次下载 · 默认浏览器打开 · 本机处理 · 无需账号</span>
+  </div>
+</footer>
+</main>
+</body>
+</html>

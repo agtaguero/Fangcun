@@ -16,10 +16,24 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 MAX_INPUT = 200 * 1024**2
 MAX_OUTPUT = 500 * 1024**2
-MODULES = {
-    k: importlib.import_module("plugins." + k) for k in ("sheet", "doc", "img", "file", "media")
-}
-TOOLS = {t["id"]: t for mod in MODULES.values() for t in mod.TOOLS}
+PLUGINS = ("sheet", "doc", "img", "file", "media")
+MODULES = {}
+
+
+def plugin(key):
+    if key not in PLUGINS:
+        raise ValueError("工具分类不存在。")
+    if key not in MODULES:
+        MODULES[key] = importlib.import_module("plugins." + key)
+    return MODULES[key]
+
+
+# Build-time metadata keeps a file rename job from loading PDF and XLSX engines.
+manifest = ROOT / "packaged-tools.json"
+if manifest.is_file():
+    TOOLS = json.loads(manifest.read_text(encoding="utf8"))
+else:
+    TOOLS = {t["id"]: t for key in PLUGINS for t in plugin(key).TOOLS}
 
 
 def safe_name(original, used):
@@ -123,7 +137,7 @@ def transform(root, manifest):
             if not step["id"].startswith("file_"):
                 for p in files:
                     guard_document(p)
-            mod = MODULES[step["id"].split("_")[0]]
+            mod = plugin(step["id"].split("_")[0])
             files = mod.run(step["id"], files, step["options"], out)
             if not files or len(files) > 5000 or len(files) != len(set(files)):
                 raise ValueError("输出数量不正确，或存在重名文件。")
@@ -148,7 +162,16 @@ def transform(root, manifest):
 def execute(root, names, steps):
     steps = validate_steps(steps)
     validate_files(TOOLS[steps[0]["id"]], [Path(n) for n in names])
-    (root / "job.json").write_text(json.dumps(dict(names=names, steps=steps)), encoding="utf8")
+    result = worker(root, dict(names=names, steps=steps))
+    return root / result["path"]
+
+
+def preview(root, name, sheet):
+    return worker(root, dict(preview=name, sheet=sheet), timeout=30)["preview"]
+
+
+def worker(root, job, timeout=300):
+    (root / "job.json").write_text(json.dumps(job), encoding="utf8")
     env = {
         k: v
         for k, v in os.environ.items()
@@ -164,27 +187,27 @@ def execute(root, names, steps):
         PYTHONDONTWRITEBYTECODE="1",
     )
     proc = subprocess.Popen(
-        [sys.executable, str(ROOT / "engine.py")],
+        [sys.executable, "-s", "-B", str(ROOT / "engine.py")],
         cwd=root,
         env=env,
         stdin=subprocess.DEVNULL,
         start_new_session=True,
     )
     try:
-        proc.wait(timeout=300)
+        proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
         proc.wait()
-        raise ValueError("处理超过 5 分钟，请减小任务规模。") from None
+        raise ValueError(f"处理超过 {timeout} 秒，请减小任务规模。") from None
     if proc.returncode or not (root / "result.json").is_file():
         raise ValueError("处理进程异常退出，请检查文件格式、内存和磁盘空间。")
     result = json.loads((root / "result.json").read_text())
     if "error" in result:
         raise ValueError(result["error"])
-    return root / result["path"]
+    return result
 
 
 if __name__ == "__main__":
@@ -198,8 +221,14 @@ if __name__ == "__main__":
         resource.setrlimit(kind, (limit, limit))
     root = Path.cwd()
     try:
-        path = transform(root, json.loads((root / "job.json").read_text()))
-        result = {"path": str(path.relative_to(root))}
+        job = json.loads((root / "job.json").read_text())
+        if "preview" in job:
+            source = root / "input" / job["preview"]
+            guard_document(source)
+            result = {"preview": plugin("sheet").preview(source, job["sheet"])}
+        else:
+            path = transform(root, job)
+            result = {"path": str(path.relative_to(root))}
     except ValueError as exc:
         result = {"error": str(exc)}
     except Exception:

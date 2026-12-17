@@ -1,0 +1,8 @@
+a8dbf8b8c8ee427ff6ad1d99116502feaf59440af1adb893caf60a6576826cf4 tesseract.tar.gz https://deb.debian.org/debian/pool/main/t/tesseract/tesseract_5.5.4.orig.tar.gz
+b4447faf61a8786a9b211d58d4103d85d47fd3a5dd418d5a6bc525d41db54ccc lept.tar.gz https://deb.debian.org/debian/pool/main/l/leptonlib/leptonlib_1.86.0.orig.tar.gz
+2540302a1844ad2b2b501977abecfa850f265f97b78f065a712ab4074a89f5b5 png.tar.gz https://deb.debian.org/debian/pool/main/libp/libpng1.6/libpng1.6_1.6.59.orig.tar.gz
+7b6903eb019983987b7112eccf90f1703f1c6c0e0cede36564bf611d19ca579d z.tar.gz https://deb.debian.org/debian/pool/main/z/zlib/zlib_1.3.dfsg+really1.3.2.orig.tar.gz
+d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a musl.tar.gz https://deb.debian.org/debian/pool/main/m/musl/musl_1.2.6.orig.tar.gz
+c5d410d9f82a4f24c549fe5d24f988f85b2679b452413a9f7e5f7b956f2fe7ea musl-cross.tgz https://musl.cc/x86_64-linux-musl-cross.tgz
+9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74 COPYING.RUNTIME https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-11.2.0/COPYING.RUNTIME
+8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903 COPYING3 https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-11.2.0/COPYING3

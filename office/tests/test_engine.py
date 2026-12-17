@@ -324,6 +324,66 @@ class HttpInterface(unittest.IsolatedAsyncioTestCase):
         headers = {**self.headers, "Content-Length": str(engine.MAX_INPUT + 2 * 1024**2)}
         self.assertEqual((await self.client.post("/api/run", headers=headers)).status_code, 413)
 
+    async def test_table_input_and_report_preview(self):
+        source = (engine.ROOT / "static/examples/a.csv").read_bytes()
+        r = await self.client.post(
+            "/api/preview", headers=self.headers, files={"file": ("账单.csv", source)}
+        )
+        self.assertEqual(r.status_code, 200, r.text[:120])
+        self.assertEqual(r.json()["headers"][0], "订单号")
+        self.assertEqual(len(r.json()["rows"]), 6)
+        report = await self.submit(
+            [("左.csv", source), ("右.csv", (engine.ROOT / "static/examples/b.csv").read_bytes())],
+            [{"id": "sheet_reconcile", "options": {"left_amount": "金额", "trace": True}}],
+        )
+        self.assertEqual(report.status_code, 200)
+        r = await self.client.post(
+            "/api/preview",
+            headers=self.headers,
+            data={"sheet": "对账概览"},
+            files={"file": ("报告.xlsx", report.content)},
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("异常定位", r.json()["sheets"])
+        self.assertTrue(any(row[1].startswith("81") for row in r.json()["rows"]))
+
+    async def test_invalid_preview(self):
+        for name, content in (("one.png", b"1"), ("test.xlsx", b"not an xlsx")):
+            response = await self.client.post(
+                "/api/preview", headers=self.headers, files={"file": (name, content)}
+            )
+            self.assertEqual(400, response.status_code)
+            self.assertNotIn("Traceback", response.text)
+        response = await self.client.post(
+            "/api/preview", headers={**self.headers, "Content-Length": str(22 * 1024**2)}
+        )
+        self.assertEqual(413, response.status_code)
+
+    async def test_about_and_shutdown(self):
+        self.assertFalse((await self.client.get("/api/tools")).json()["desktop"])
+        notice = await self.client.get("/licenses")
+        self.assertIn("tessdata", notice.text)
+        self.assertEqual(
+            403, (await self.client.post("/api/quit", headers=self.headers)).status_code
+        )
+        stopped = []
+        self.app.state.quit = lambda: stopped.append(True)
+        try:
+            from app import slots
+
+            async with slots:
+                self.assertEqual(
+                    409, (await self.client.post("/api/quit", headers=self.headers)).status_code
+                )
+            self.assertEqual(stopped, [])
+            self.assertEqual(403, (await self.client.post("/api/quit")).status_code)
+            self.assertEqual(
+                200, (await self.client.post("/api/quit", headers=self.headers)).status_code
+            )
+            self.assertEqual(stopped, [True])
+        finally:
+            self.app.state.quit = None
+
 
 if __name__ == "__main__":
     unittest.main()

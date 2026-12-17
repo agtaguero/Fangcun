@@ -1,7 +1,6 @@
 """Same-origin, loopback-only desktop web application."""
 
 from pathlib import Path
-import asyncio
 import json
 import shutil
 import subprocess
@@ -16,10 +15,33 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.concurrency import run_in_threadpool
 
 import engine
+from version import VERSION
+from fastapi.responses import PlainTextResponse
+
+
+class JobSlots:
+    """Fail fast instead of queuing file uploads. Only used on the ASGI event loop."""
+
+    def __init__(self, limit):
+        self.limit = limit
+        self.active = 0
+
+    def locked(self):
+        return self.active >= self.limit
+
+    async def __aenter__(self):
+        if self.locked():
+            raise RuntimeError("处理名额已满")
+        self.active += 1
+
+    async def __aexit__(self, *exc):
+        self.active -= 1
+
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.state.quit = None
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
-slots = asyncio.Semaphore(2)
+slots = JobSlots(2)
 STATIC = engine.ROOT / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
@@ -74,6 +96,8 @@ def catalog():
     except (OSError, subprocess.SubprocessError):
         langs = []
     return dict(
+        version=VERSION,
+        desktop=app.state.quit is not None,
         tools=list(engine.TOOLS.values()),
         ocr=langs,
         media=all(shutil.which(tool) for tool in ["ffmpeg", "ffprobe"]),
@@ -122,3 +146,68 @@ async def process(request: Request):
         except BaseException:
             tmp.cleanup()
             raise
+
+
+@app.get("/licenses")
+def licenses():
+    notice = engine.ROOT / "NOTICES.txt"
+    if notice.is_file():
+        return FileResponse(notice, media_type="text/plain; charset=utf-8")
+    return PlainTextResponse(
+        "方寸办公工具箱 "
+        + VERSION
+        + " · 源码版\n\n"
+        + (engine.ROOT / "requirements.txt").read_text(encoding="utf8")
+        + "\n第三方组件按各自许可发布。完整运行时许可见 AppImage 版的「关于」。\n"
+        + (engine.ROOT / "tessdata" / "COPYRIGHT").read_text(encoding="utf8")
+    )
+
+
+@app.post("/api/quit")
+async def quit_desktop():
+    if not app.state.quit:
+        return error("请在启动服务的终端按 Ctrl+C 退出。", 403)
+    if jobs_in_progress():
+        return error("还有任务在运行，请稍后再试。", 409)
+    return JSONResponse({"ok": True}, background=BackgroundTask(app.state.quit))
+
+
+MAX_PREVIEW = 20 * 1024**2
+preview_slots = JobSlots(2)
+
+
+def jobs_in_progress():
+    return bool(slots.active or preview_slots.active)
+
+
+def preview_file(f, sheet):
+    name = engine.safe_name(f.filename, set())
+    if Path(name).suffix.lower() not in (".xlsx", ".csv"):
+        raise ValueError("仅支持预览 CSV 和 XLSX。")
+    if not isinstance(sheet, str) or len(sheet) > 128:
+        raise ValueError("工作表名称无效。")
+    if f.size is None or f.size > MAX_PREVIEW:
+        raise ValueError("仅支持预览 20 MiB 以内的表格。")
+    with tempfile.TemporaryDirectory(prefix="fangcun-preview-") as tmp:
+        root = Path(tmp).resolve()
+        (root / "input").mkdir()
+        with (root / "input" / name).open("xb") as out:
+            shutil.copyfileobj(f.file, out)
+        return engine.preview(root, name, sheet)
+
+
+@app.post("/api/preview")
+async def preview(request: Request):
+    if int(request.headers.get("content-length", "0")) > MAX_PREVIEW + 65536:
+        return error("仅支持预览 20 MiB 以内的表格。", 413)
+    if preview_slots.locked():
+        return error("正在预览其他文件，请稍后重试。", 429)
+    async with preview_slots:
+        try:
+            async with request.form(max_files=1, max_fields=1, max_part_size=1024) as form:
+                file = form.get("file")
+                if not isinstance(file, UploadFile):
+                    raise ValueError("请选择要预览的表格。")
+                return await run_in_threadpool(preview_file, file, form.get("sheet", ""))
+        except (ValueError, OverflowError) as exc:
+            return error(str(exc)[:500])

@@ -1,0 +1,9 @@
+python.tar.gz cd332a11067f6b347839bc5f88a350b0bc00437a1e1db7629d66e03a7d4fba56 https://github.com/astral-sh/python-build-standalone/releases/download/20261211/cpython-3.12.16%2B20261211-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
+pbs.tar.gz edefda057867264524659d0d57e0e2870a865836d03eebfb5e8dbadb960bf242 https://codeload.github.com/astral-sh/python-build-standalone/tar.gz/refs/tags/20261211
+appimagetool e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03 https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+uruntime 95fcae18298788ee08e8fc29c4e33ac85dcd2b01fb631dda33d60b8ab8e5b4a5 https://github.com/VHSgunzo/uruntime/releases/download/v0.8.5/uruntime-appimage-squashfs-lite-x86_64
+uruntime-source.tar.gz 0105000dde57f5696010f6db9329a577561685ef465b984c47a401d832545776 https://codeload.github.com/VHSgunzo/uruntime/tar.gz/refs/tags/v0.8.5
+sqfuse-src.tar.gz 12c6723106a733896dbcf7d8f3cb1a0c850fd754aeb255a94f783a3165042e52 https://codeload.github.com/VHSgunzo/squashfuse-static/tar.gz/refs/tags/v0.6.5
+unsq-src.tar.gz 2c00afbb6a1f167094f138f72e0326af62550cefbfdd4473c35f454a0cff2104 https://codeload.github.com/VHSgunzo/squashfs-tools-static/tar.gz/refs/tags/v4.7.5.r2
+squashfs-tools-4.7.5.tar.gz 547b7b7f4d2e44bf91b6fc554664850c69563701deab9fd9cd7e21f694c88ea6 https://codeload.github.com/plougher/squashfs-tools/tar.gz/refs/tags/4.7.5
+squashfuse-0.6.5.tar.gz d7c324bd320c4e36de72b2b9db1d5c04c7c04ec57b03c29c7a4870e1ec58a018 https://codeload.github.com/vasi/squashfuse/tar.gz/refs/tags/0.6.5

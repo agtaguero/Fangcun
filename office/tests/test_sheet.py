@@ -213,3 +213,159 @@ class TestSheet(unittest.TestCase):
             self.apply("summary", self.csv("a,b\n1,2\n"), columns="不存在")
         with self.assertRaisesRegex(ValueError, "无法读取"):
             self.apply("convert", self.csv("hello", "broken.xlsx"))
+
+    def test_preview_csv_limited_and_padded(self):
+        p = self.csv(
+            "\n 编号 ;金额;备注\n001;1\n002;2;  保留  \n003;3;=1+1\n\n004;4;;\n005;5;甲\n"
+            + "006;6;"
+            + "长" * 400
+            + "\n007;7;超出预览;多余列\n",
+            encoding="gb18030",
+        )
+        data = sheet.preview(p)
+        self.assertEqual(data["headers"], ["编号", "金额", "备注"])
+        self.assertEqual(data["sheets"], [])
+        self.assertEqual(len(data["rows"]), 6)
+        self.assertEqual(data["rows"][0], ["001", "1", ""])
+        self.assertEqual(data["rows"][1][-1], "  保留  ")
+        self.assertEqual(data["rows"][2][-1], "=1+1")
+        self.assertEqual(data["rows"][-1][-1], "长" * 239 + "…")
+        with self.assertRaisesRegex(ValueError, "超过表头"):
+            self.apply("convert", p)
+
+    def test_preview_excel_selection_and_limits(self):
+        p = self.root / "预览.xlsx"
+        wb = Workbook()
+        wb.active.title = "示例"
+        wb.active.append(["序号", "是否"])
+        wb.active.append([1, False])
+        wb.active["A2"].number_format = "00000"
+        ws = wb.create_sheet("对账概览")
+        ws.append(["项目", "结果"])
+        for i in range(29):
+            ws.append([str(i), i + 1])
+        ws = wb.create_sheet("详情")
+        ws.append(["项目"])
+        for i in range(6):
+            ws.append([i])
+        ws.append(["=1+1"])
+        wb.save(p)
+        self.assertEqual(
+            sheet.preview(p),
+            {
+                "headers": ["序号", "是否"],
+                "sheets": ["示例", "对账概览", "详情"],
+                "rows": [["00001", "False"]],
+            },
+        )
+        self.assertEqual(len(sheet.preview(p, "详情")["rows"]), 6)
+        self.assertEqual(len(sheet.preview(p, "对账概览")["rows"]), 20)
+        with self.assertRaisesRegex(ValueError, "找不到工作表.*详情"):
+            sheet.preview(p, "缺失")
+        with self.assertRaisesRegex(ValueError, "重新计算"):
+            self.apply("convert", p, sheet="详情")
+
+    def test_preview_rejects_unsupported_and_malformed_files(self):
+        for data, name, message in [
+            ("a,b\n", "数据.txt", "仅支持"),
+            ("abc", "数据.xlsx", "无法读取"),
+            ("a,a\n", "数据.csv", "重复列名"),
+            ("\n\n", "数据.csv", "没有表头"),
+            ("x" * 8193, "数据.csv", "表头过长"),
+        ]:
+            with (
+                self.subTest(name=name, error=message),
+                self.assertRaisesRegex(ValueError, message),
+            ):
+                sheet.preview(self.csv(data, name))
+
+    def test_reconcile_fee_per_payment_refund_and_tolerance(self):
+        a = self.csv("订单号,金额\nA,0.5\nA,0.5\nB,-0.50\nC,100\nD,100\n")
+        b = self.csv("订单号,入账\nA,0.49\nA,0.49\nB,-0.49\nC,98.99\nD,98.98\n", "右.csv")
+        for fee_rate in ("1%", "1", "１％"):
+            (path,) = self.apply(
+                "reconcile",
+                a,
+                b,
+                left_amount="金额",
+                right_amount="入账",
+                fee_rate=fee_rate,
+                tolerance="0.01",
+                trace=True,
+            )
+            all_rows = self.rows(path, "全部明细")
+            self.assertEqual(all_rows[1], ("A", "一致", 2, 2, 1, 0.98, 0.02, 0.02, 0.98, 0))
+            self.assertEqual(all_rows[2][-3:], (-0.01, -0.49, 0))
+            self.assertEqual(all_rows[3][1], "一致")
+            self.assertEqual(
+                self.rows(path)[1:], [("D", "金额不符", 1, 1, 100, 98.98, 1.02, 1, 99, 0.02)]
+            )
+            overview = dict(sheet.preview(path, "对账概览")["rows"])
+            self.assertEqual(len(overview), 20)
+            self.assertEqual(overview["左表费率"], "1%")
+            self.assertEqual(overview["左表手续费合计"], "2.01")
+            self.assertEqual(overview["总差额（左减右）"], "2.04")
+            self.assertEqual(overview["总差额（扣费后减右）"], "0.03")
+            self.assertEqual(overview["金额不符组数"], "1")
+            source = self.rows(path, "异常定位")
+            self.assertEqual(len(source), 3)
+            self.assertEqual(source[1][-4:], (6, 100, 1, 99))
+            self.assertEqual(source[2][-4:], (6, 98.98, None, None))
+
+    def test_different_sheet_names_and_trace_real_rows(self):
+        def book(name, title, amount):
+            path = self.root / name
+            wb = Workbook()
+            ws = wb.create_sheet(title)
+            ws["A3"], ws["B3"] = "流水", "金额"
+            ws["A9"], ws["B9"] = "A01", amount
+            wb.save(path)
+            return path
+
+        a = book("a.xlsx", "订单", 10)
+        b = book("b.xlsx", "流水", 8)
+        (path,) = self.apply(
+            "reconcile", a, b, sheet="订单", right_sheet="流水", left_amount="金额", trace=True
+        )
+        self.assertEqual(
+            self.rows(path, "异常定位")[1:],
+            [
+                ("A01", "金额不符", "左表", "a.xlsx", "订单", 9, 10),
+                ("A01", "金额不符", "右表", "b.xlsx", "流水", 9, 8),
+            ],
+        )
+        (lookup,) = self.apply("lookup", a, b, sheet="订单", right_sheet="流水")
+        self.assertEqual(self.rows(lookup)[1], ("A01", 10, 8, "已匹配"))
+
+    def test_trace_csv_gaps_and_quoted_line_breaks(self):
+        a = self.csv('id,备注\nA,"一\n二"\n\nA,三\nB,四\n')
+        b = self.csv("id\nB\nC\n", "b.csv")
+        (path,) = self.apply("reconcile", a, b, trace=True)
+        self.assertEqual([r[-1] for r in self.rows(path, "异常定位")[1:]], [2, 4, 3])
+        counts = dict(self.rows(path, "对账概览"))
+        self.assertEqual(counts["仅左表组数"], 1)
+        self.assertEqual(counts["仅右表组数"], 1)
+        self.assertEqual(counts["一致组数"], 1)
+
+    def test_money_formats_and_ambiguous_input(self):
+        a = self.csv(
+            "业务;金额\nA;人民币 ￥１，２３４．５６ 元\nB;（CNY 1 234.56）\n"
+            "C;¥ −1.25\nD;1\u202f000.55-\nE;USD 300.50\n"
+        )
+        (path,) = self.apply("summary", a, amount="金额")
+        self.assertEqual(
+            [r[2] for r in self.rows(path)[1:]], [1234.56, -1234.56, -1.25, -1000.55, 300.5]
+        )
+        for value in ("1,23", "1 23", "(-5)", "-5-", "10%", "零", "NaN", ""):
+            a = self.csv(f"业务;金额\n\nA;{value}\n")
+            with self.assertRaisesRegex(ValueError, "第 3 行.*有效数值"):
+                self.apply("summary", a, amount="金额")
+
+    def test_bad_fee_settings(self):
+        a = self.csv("id,金额\nA,10\n")
+        b = self.csv("id,金额\nA,10\n", "b.csv")
+        with self.assertRaisesRegex(ValueError, "填写金额列"):
+            self.apply("reconcile", a, b, fee_rate="0.6")
+        for value in ("0.5%%", "100.01", "-0.5", "零", "0.0000001"):
+            with self.assertRaisesRegex(ValueError, "费率"):
+                self.apply("reconcile", a, b, left_amount="金额", fee_rate=value)

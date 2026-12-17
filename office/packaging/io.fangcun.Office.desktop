@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=方寸办公工具箱
+Name[en]=Fangcun Office
+Comment=在本机批量处理表格、文档、图片、文件和音视频
+Exec=fangcun
+Icon=io.fangcun.Office
+Terminal=false
+Categories=Office;
+StartupNotify=false
+X-AppImage-Version=1.1.0

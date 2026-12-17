@@ -5,10 +5,11 @@ import io
 import re
 from collections import Counter
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 from pathlib import Path
+from unicodedata import east_asian_width
 from zipfile import ZipFile
 
 from openpyxl import Workbook, load_workbook
@@ -18,43 +19,55 @@ from openpyxl.utils import get_column_letter
 
 
 def _text(key, label, placeholder="", default=""):
-    return dict(key=key, label=label, type="text", placeholder=placeholder, default=default)
+    return {
+        "key": key,
+        "label": label,
+        "type": "text",
+        "placeholder": placeholder,
+        "default": default,
+    }
 
 
 def _select(key, label, choices):
-    return dict(
-        key=key,
-        label=label,
-        type="select",
-        options=[list(c) for c in choices],
-        default=choices[0][0],
-    )
+    return {
+        "key": key,
+        "label": label,
+        "type": "select",
+        "options": [list(c) for c in choices],
+        "default": choices[0][0],
+    }
 
 
 def _check(key, label, default=True):
-    return dict(key=key, label=label, type="checkbox", default=default)
+    return {"key": key, "label": label, "type": "checkbox", "default": default}
 
 
 def _tool(key, name, desc, fields, least=1, most=1):
-    common = dict(
-        key="sheet",
-        label="工作表名称（选填）",
-        type="text",
-        default="",
-        placeholder="Excel 默认读取首张表，CSV 忽略",
-        help="首个非空行为表头，列名需唯一。导出数据和已计算的公式结果，不保留原排版。",
-    )
+    common = {
+        "key": "sheet",
+        "label": "工作表名称（选填）",
+        "type": "text",
+        "default": "",
+        "placeholder": "Excel 默认读取首张表，CSV 忽略",
+        "help": "首个非空行为表头，列名需唯一。导出数据和已计算的公式结果，不保留原排版。",
+    }
     if key != "reconcile":
         fields.append(_select("fmt", "输出格式", [("xlsx", "Excel"), ("csv", "CSV（UTF-8）")]))
-    return dict(
-        id="sheet_" + key,
-        name=name,
-        desc=desc,
-        fields=fields + [common],
-        accept=".xlsx,.csv",
-        min=least,
-        max=most,
-    )
+    if key in ("reconcile", "lookup"):
+        common["label"] = "左表工作表名称（选填）"
+        fields.append(common)
+        common = _text(
+            "right_sheet", "右表工作表名称（选填）", "默认沿用左表设置，均留空则各取首张表"
+        )
+    return {
+        "id": "sheet_" + key,
+        "name": name,
+        "desc": desc,
+        "fields": fields + [common],
+        "accept": ".xlsx,.csv",
+        "min": least,
+        "max": most,
+    }
 
 
 def _keys():
@@ -76,12 +89,21 @@ TOOLS = [
     _tool(
         "reconcile",
         "两表对账",
-        "按订单号等匹配，重复记录合计笔数和金额，输出差异、全量明细与概览。",
+        "按订单号等汇总笔数和金额，可扣除手续费，定位差异所在的原始行。",
         _keys()
         + [
             _text("left_amount", "左表金额列", "两边都留空时仅核对笔数"),
             _text("right_amount", "右表金额列", "留空使用另一表的金额列名"),
             _text("tolerance", "允许的金额差（含边界）", "例如 0.01", "0"),
+            {
+                "key": "fee_rate",
+                "type": "text",
+                "label": "左表手续费率（%）",
+                "default": "0",
+                "placeholder": "例如 0.6 或 0.6%",
+                "help": "按左表每笔金额计算，手续费四舍五入到分，退款按相同比例退费。填 0 不扣费。",
+            },
+            _check("trace", "附异常定位表，逐笔列出来源与原始行号", False),
         ],
         2,
         2,
@@ -101,14 +123,14 @@ TOOLS = [
         [
             _select("mode", "拆分方式", [("group", "按列值"), ("rows", "按行数")]),
             _column(),
-            dict(
-                key="n",
-                label="每份数据行数（按行数时）",
-                type="number",
-                default=1000,
-                min=1,
-                max=100000,
-            ),
+            {
+                "key": "n",
+                "label": "每份数据行数（按行数时）",
+                "type": "number",
+                "default": 1000,
+                "min": 1,
+                "max": 100000,
+            },
         ],
     ),
     _tool(
@@ -211,6 +233,8 @@ class Table:
     header: list
     rows: list
     status_col: int | None = None
+    row_numbers: list[int] = field(default_factory=list)
+    sheet_name: str = ""
 
 
 @dataclass
@@ -271,7 +295,7 @@ def _csv_rows(path):
         yield from csv.reader(stream, delimiter=sep, strict=True)
 
 
-def _xlsx_rows(path, sheet):
+def _xlsx_rows(path, sheet, names):
     with ZipFile(path) as archive:
         info = archive.infolist()
         if len(info) > 5000 or sum(item.file_size for item in info) > 128_000_000:
@@ -282,7 +306,11 @@ def _xlsx_rows(path, sheet):
         def rows(values):
             book = load_workbook(path, read_only=True, data_only=values, keep_links=False)
             stack.callback(book.close)
-            if sheet and sheet not in [ws.title for ws in book.worksheets]:
+            if not values:
+                names.extend(ws.title for ws in book.worksheets)
+            if not names:
+                raise ValueError("未找到可读取的工作表。")
+            if sheet and sheet not in names:
                 raise ValueError(f"找不到工作表「{sheet}」。")
             ws = book[sheet] if sheet else book.worksheets[0]
             ws.reset_dimensions()  # Do not trust dimensions stored by other spreadsheet programs.
@@ -308,9 +336,13 @@ def _xlsx_rows(path, sheet):
                             f"{cell.coordinate} 的公式缺少结果，请先在 Excel 中重新计算并保存。"
                         )
                 value = cell.value
-                if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
-                    if re.fullmatch(r"0{2,30}", cell.number_format or ""):
-                        value = str(value).zfill(len(cell.number_format))
+                if (
+                    isinstance(value, int)
+                    and not isinstance(value, bool)
+                    and value >= 0
+                    and re.fullmatch(r"0{2,30}", cell.number_format or "")
+                ):
+                    value = str(value).zfill(len(cell.number_format))
                 result.append(value)
             yield result
 
@@ -318,9 +350,13 @@ def _xlsx_rows(path, sheet):
 _ILLEGAL_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
-def _read(path, sheet, budget):
-    header, rows = [], []
-    source = _csv_rows(path) if path.suffix.lower() == ".csv" else _xlsx_rows(path, sheet)
+def _read(path, sheet, budget, *, limit=None, names=None):
+    if path.suffix.lower() not in (".csv", ".xlsx"):
+        raise ValueError("仅支持 Excel（.xlsx）与 CSV 表格。")
+    if names is None:
+        names = []
+    header, rows, numbers = [], [], []
+    source = _csv_rows(path) if path.suffix.lower() == ".csv" else _xlsx_rows(path, sheet, names)
     try:
         for i, row in enumerate(source, 1):
             if len(row) > 512 or i > 300000:
@@ -342,6 +378,9 @@ def _read(path, sheet, budget):
             padded = tuple(row[: len(header)]) + (None,) * max(0, len(header) - len(row))
             budget.add(padded)
             rows.append(padded)
+            numbers.append(i)
+            if limit is not None and len(rows) >= limit:
+                break
     except (csv.Error, UnicodeError) as e:
         raise ValueError(f"{path.name} 不是有效的 CSV，请检查分隔符、引号和编码。") from e
     except ValueError as e:
@@ -352,7 +391,35 @@ def _read(path, sheet, budget):
         source.close()
     if not header:
         raise ValueError(f"{path.name} 没有表头或数据。")
-    return Table(path.name, header, rows)
+    selected = (sheet or names[0]) if names else ""
+    return Table(path.name, header, rows, row_numbers=numbers, sheet_name=selected)
+
+
+def preview(path: Path, sheet: str = "") -> dict:
+    """Read a bounded sample using the very same header, encoding and formula rules as run()."""
+    names = []
+    sheet = sheet.strip()
+    limit = 20 if sheet == "对账概览" and path.suffix.lower() == ".xlsx" else 6
+    try:
+        t = _read(path, sheet, Budget(), limit=limit, names=names)
+    except ValueError as exc:
+        # A cover page may not have a usable table. Point to the other tabs without
+        # silently previewing a different worksheet than the one run() would process.
+        if len(names) > 1:
+            raise ValueError(f"{exc} 可选工作表包括「{'」「'.join(names[:8])}」。") from exc
+        raise
+    if sum(map(len, t.header)) > 65536 or any(len(h) > 8192 for h in t.header):
+        raise ValueError("表头过长，无法预览。请缩短列名后重试。")
+
+    def display(value):
+        s = value if isinstance(value, str) else _str(value)
+        return s if len(s) <= 240 else s[:239] + "…"
+
+    return {
+        "headers": t.header,
+        "sheets": names,
+        "rows": [[display(value) for value in row] for row in t.rows],
+    }
 
 
 def _names(value):
@@ -400,20 +467,49 @@ def _key(row, cols):
     return tuple(_str(row[i]) for i in cols)
 
 
+_MONEY_CHARS = str.maketrans(
+    "０１２３４５６７８９，．＋－（）−￥＄\u00a0\u202f\u3000",
+    "0123456789,.+-()-¥$   ",
+)
+_MONEY = re.compile(
+    r"(?P<first>[+-]?) *(?:(?:人民币|CNY|RMB|USD|EUR|HKD) *)?"
+    r"(?:(?:HK\$|[¥$€£]) *)?(?P<second>[+-]?) *"
+    r"(?P<amount>(?:(?:\d{1,3}(?:,\d{3})+|\d{1,3}(?: \d{3})+|\d+)(?:\.\d*)?|\.\d+)"
+    r"(?:[eE][+-]?\d+)?) *(?:元|圆|人民币|美元|CNY|RMB|USD|EUR|HKD)?(?P<trailing>-?)",
+    re.IGNORECASE,
+)
+
+
 def _number(value, where):
-    s = _str(value).replace("，", ",")
-    if s.startswith("(") and s.endswith(")"):
-        s = "-" + s[1:-1].strip()
-    s = re.sub(r"^([+-]?)[￥¥$€]\s*", r"\1", s)
-    if not re.fullmatch(r"[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?", s):
-        raise ValueError(f"{where} 的「{s[:32] or '空白'}」不是有效数值。")
+    original = _str(value)
+    s = original.translate(_MONEY_CHARS)
+    enclosing = s.startswith("(") and s.endswith(")")
+    if enclosing:
+        s = s[1:-1].strip()
+    match = _MONEY.fullmatch(s) if len(s) <= 128 else None
+    if match:
+        sign = ("-" if enclosing else "") + match["first"] + match["second"] + match["trailing"]
+    if not match or len(sign) > 1:
+        raise ValueError(f"{where} 的「{original[:32] or '空白'}」不是有效数值。")
     try:
-        number = Decimal(s.replace(",", ""))
+        number = Decimal(sign + match["amount"].replace(",", "").replace(" ", ""))
     except InvalidOperation as exc:
         raise ValueError(f"{where} 数值无效。") from exc
     if number.adjusted() > 24 or number.as_tuple().exponent < -15:
         raise ValueError(f"{where} 数值位数超出支持范围，请检查数据。")
     return number
+
+
+def _fee_rate(value):
+    text = (_str(value) or "0").translate(_MONEY_CHARS).replace("％", "%").removesuffix("%").strip()
+    if not re.fullmatch(r"(?:\d{1,3}(?:\.\d{1,6})?|\.\d{1,6})", text) or Decimal(text) > 100:
+        raise ValueError("左表手续费率应在 0% 到 100% 之间，最多 6 位小数，例如 0.6%。")
+    return Decimal(text) / 100
+
+
+def _fee(value, rate):
+    # Round on individual transactions, including reversals, before grouping by the key.
+    return (value * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _match_cols(tables, o):
@@ -425,20 +521,67 @@ def _match_cols(tables, o):
     return a, b
 
 
-def _stats(table, cols, amount, strict=False):
+@dataclass
+class Group:
+    count: int = 0
+    total: Decimal = Decimal(0)
+    low: Decimal = Decimal(0)
+    high: Decimal = Decimal(0)
+    fee: Decimal = Decimal(0)
+
+
+def _records(table, cols, amount):
     amount_idx = _one(table, amount) if amount else None
-    groups = {}
-    for i, row in enumerate(table.rows, 1):
-        key = _key(row, cols)
-        if strict and "" in key:
-            raise ValueError(f"{table.name} 第 {i} 条数据的匹配值为空，请补全后再对账。")
+    for line, row in zip(table.row_numbers, table.rows):
+        value = Decimal(0)
         if amount_idx is not None:
-            v = _number(row[amount_idx], f"{table.name} 第 {i} 条数据「{amount}」")
-        else:
-            v = Decimal(0)
-        count, total, low, high = groups.get(key, (0, 0, v, v))
-        groups[key] = count + 1, total + v, min(low, v), max(high, v)
+            value = _number(row[amount_idx], f"{table.name} 第 {line} 行「{amount}」")
+        yield _key(row, cols), line, value
+
+
+def _stats(table, cols, amount, strict=False, rate=0):
+    groups = {}
+    for key, line, value in _records(table, cols, amount):
+        if strict and "" in key:
+            raise ValueError(f"{table.name} 第 {line} 行的匹配值为空，请补全后再对账。")
+        if key not in groups:
+            groups[key] = Group(low=value, high=value)
+        g = groups[key]
+        g.count += 1
+        g.total += value
+        g.low = min(g.low, value)
+        g.high = max(g.high, value)
+        if rate:
+            g.fee += _fee(value, rate)
     return groups
+
+
+def _trace(tables, cols, amounts, rate, keys, diffs):
+    statuses = {row[: len(keys)]: row[len(keys)] for row in diffs}
+    header = _extra(keys, "核对结果", "来源", "文件名", "工作表", "原始行号")
+    if amounts[0]:
+        header = _extra(header, "原始金额")
+    if rate:
+        header = _extra(header, "左表手续费", "左表扣费后")
+
+    def records():
+        for side, t, indices, amount in zip(("左表", "右表"), tables, cols, amounts):
+            for key, line, value in _records(t, indices, amount):
+                if key not in statuses:
+                    continue
+                row = key + (statuses[key], side, t.name, t.sheet_name or "CSV", line)
+                if amount:
+                    row += (value,)
+                if rate and side == "左表":
+                    fee = _fee(value, rate)
+                    row += (fee, value - fee)
+                elif rate:
+                    row += (None, None)
+                yield row
+
+    rows = list(_bounded(records(), header))
+    rows.sort(key=lambda r: r[: len(keys)])
+    return Table("异常定位", header, rows, len(keys))
 
 
 def _reconcile(tables, o):
@@ -449,22 +592,37 @@ def _reconcile(tables, o):
     tol = _number(o["tolerance"] or "0", "金额容差")
     if tol < 0:
         raise ValueError("允许的金额差不能为负数。")
-    x, y = _stats(left, a, am, True), _stats(right, b, bm, True)
-    header = _extra([left.header[i] for i in a], "核对结果", "左表笔数", "右表笔数")
+    rate = _fee_rate(o["fee_rate"])
+    if rate and not am:
+        raise ValueError("启用手续费时请填写金额列，或将费率设为 0。")
+    x, y = _stats(left, a, am, True, rate), _stats(right, b, bm, True)
+    keys = [left.header[i] for i in a]
+    header = _extra(keys, "核对结果", "左表笔数", "右表笔数")
     if am:
         header = _extra(header, "左表金额", "右表金额", "差额（左减右）")
+    if rate:
+        header = _extra(header, "左表手续费", "左表扣费后", "差额（扣费后减右）")
     details, diffs = [], []
+    counts = Counter()
+    missing = Group()
     for key in dict.fromkeys([*x, *y]):
-        c1, s1 = x.get(key, (0, 0))[:2]
-        c2, s2 = y.get(key, (0, 0))[:2]
-        diff = s1 - s2
+        lgroup, rgroup = x.get(key, missing), y.get(key, missing)
+        c1, c2 = lgroup.count, rgroup.count
+        s1, s2 = lgroup.total, rgroup.total
+        fee = lgroup.fee
+        diff = s1 - fee - s2
         if not c1 or not c2:
             status = "仅左表" if c1 else "仅右表"
         elif abs(diff) > tol:
             status = "金额和笔数不符" if c1 != c2 else "金额不符"
         else:
             status = "笔数不符" if c1 != c2 else "一致"
-        row = key + (status, c1, c2) + ((s1, s2, diff) if am else ())
+        row = key + (status, c1, c2)
+        if am:
+            row += (s1, s2, s1 - s2)
+        if rate:
+            row += (fee, s1 - fee, diff)
+        counts[status] += 1
         details.append(row)
         if status != "一致":
             diffs.append(row)
@@ -474,22 +632,35 @@ def _reconcile(tables, o):
         ("左表笔数", len(left.rows)),
         ("右表笔数", len(right.rows)),
         ("匹配值总组数", len(details)),
-        ("一致组数", len(details) - len(diffs)),
+        ("一致组数", counts["一致"]),
         ("差异组数", len(diffs)),
     ]
     if am:
-        sums = [sum(v[1] for v in group.values()) for group in (x, y)]
+        sums = [sum(v.total for v in group.values()) for group in (x, y)]
         info += [
             ("左表金额合计", sums[0]),
             ("右表金额合计", sums[1]),
             ("总差额（左减右）", sums[0] - sums[1]),
             ("允许的金额差", tol),
         ]
-    return [
+        if rate:
+            fees = sum(v.fee for v in x.values())
+            info += [
+                ("左表费率", f"{(rate * 100).normalize():f}%"),
+                ("左表手续费合计", fees),
+                ("左表扣费后合计", sums[0] - fees),
+                ("总差额（扣费后减右）", sums[0] - fees - sums[1]),
+            ]
+    for label in ("仅左表", "仅右表", "金额不符", "笔数不符", "金额和笔数不符"):
+        info.append((label + "组数", counts[label]))
+    report = [
         Table("差异明细", header, diffs, len(a)),
         Table("全部明细", header, details, len(a)),
         Table("对账概览", ["项目", "结果"], info),
     ]
+    if o["trace"]:
+        report.append(_trace(tables, (a, b), (am, bm), rate, keys, diffs))
+    return report
 
 
 def _summary(t, o):
@@ -499,12 +670,12 @@ def _summary(t, o):
     rows = []
     if amount:
         header = _extra(header, f"{amount}合计", "平均值", "最小值", "最大值")
-    for key, (count, total, low, high) in _stats(t, cols, amount).items():
+    for key, group in _stats(t, cols, amount).items():
         metrics = ()
         if amount:
-            mean = (total / count).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            metrics = (total, mean, low, high)
-        rows.append(key + (count,) + metrics)
+            mean = (group.total / group.count).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            metrics = (group.total, mean, group.low, group.high)
+        rows.append(key + (group.count,) + metrics)
     return Table("分组汇总", header, rows)
 
 
@@ -536,10 +707,12 @@ def _lookup(tables, o):
     a, b = _match_cols(tables, o)
     add = _indices(right, o["columns"], [i for i in range(len(right.header)) if i not in b])
     mapping = {}
-    for row in right.rows:
+    for line, row in zip(right.row_numbers, right.rows):
         key = _key(row, b)
-        if "" in key or key in mapping:
-            raise ValueError(f"右表匹配值「{' / '.join(key)[:80]}」为空或重复，请先补全或去重。")
+        if "" in key:
+            raise ValueError(f"右表第 {line} 行的匹配值为空，请先补全。")
+        if key in mapping:
+            raise ValueError(f"右表第 {line} 行的匹配值「{' / '.join(key)[:80]}」重复，请先去重。")
         mapping[key] = tuple(row[i] for i in add)
     header = _extra(left.header, *(right.header[i] for i in add), "匹配结果")
 
@@ -599,7 +772,7 @@ def _filter(t, o):
         if numeric:
             if not v:
                 return False
-            n = _number(v, f"第 {i} 条数据")
+            n = _number(v, f"第 {t.row_numbers[i - 1]} 行")
             return {
                 "gt": n > threshold,
                 "ge": n >= threshold,
@@ -698,15 +871,34 @@ def _xlsx(path, tables):
     align = Alignment(vertical="center")
     highlight = PatternFill("solid", fgColor="FCE2CF")
     match = PatternFill("solid", fgColor="D6F1E1")
+    pale = PatternFill("solid", fgColor="EEF5F6")
+    key_font = Font(bold=True, color="12485D")
+    tabs = {"差异明细": "DF7959", "全部明细": "41958C", "对账概览": "16546A", "异常定位": "C48B37"}
     for t in tables:
         ws = book.create_sheet(t.name if len(tables) > 1 else "数据")
-        ws.freeze_panes = "A2"
+        overview = ws.title == "对账概览"
+        ws.freeze_panes = "B2" if t.status_col is not None else "A2"
         ws.row_dimensions[1].height = 25
+        if ws.title in tabs:
+            ws.sheet_properties.tabColor = tabs[ws.title]
+            ws.print_title_rows = "1:1"
+            ws.sheet_properties.pageSetUpPr.fitToPage = True
+            ws.page_setup.fitToWidth = 1
+            ws.page_setup.fitToHeight = 0
+            ws.page_setup.orientation = "portrait" if overview else "landscape"
+        if overview:
+            ws.sheet_view.showGridLines = False
+            ws.sheet_format.defaultRowHeight = 22
         for i, title in enumerate(t.header):
-            width = max(len(_str(r[i]).encode("utf-8")) for r in [t.header, *t.rows[:25]])
-            ws.column_dimensions[get_column_letter(i + 1)].width = min(44, max(13, width + 3))
+            width = max(
+                sum(2 if east_asian_width(c) in ("W", "F") else 1 for c in _str(r[i])[:44])
+                for r in [t.header, *t.rows[:25]]
+            )
+            ws.column_dimensions[get_column_letter(i + 1)].width = min(
+                44, max(25 if overview else 13, width + 4)
+            )
 
-        def cell(value, heading=False):
+        def cell(value, heading=False, ws=ws):
             if isinstance(value, Decimal) and len(value.as_tuple().digits) > 15:
                 value = format(value, "f")
             c = WriteOnlyCell(ws, value=value)
@@ -720,11 +912,20 @@ def _xlsx(path, tables):
             return c
 
         ws.append([cell(value, True) for value in t.header])
-        for row in t.rows:
+        for n, row in enumerate(t.rows):
             values = [cell(v) if isinstance(v, (str, Decimal)) else v for v in row]
             if t.status_col is not None:
                 status = values[t.status_col]
                 status.fill = match if status.value in ("一致", "已匹配") else highlight
+            if overview:
+                values = [cell(v) for v in row]
+                if row[0] == "差异组数" or row[0].startswith("总差额"):
+                    for c in values:
+                        c.fill = highlight if row[1] else match
+                        c.font = key_font
+                elif n % 2 == 0:
+                    for c in values:
+                        c.fill = pale
             ws.append(values)
         ws.auto_filter.ref = f"A1:{get_column_letter(len(t.header))}{len(t.rows) + 1}"
     book.save(path)
@@ -736,7 +937,11 @@ def run(tool_id: str, files: list[Path], options: dict, out: Path) -> list[Path]
         raise ValueError("工具或输入文件数量不正确。")
     o = {f["key"]: options.get(f["key"], f["default"]) for f in meta["fields"]}
     budget = Budget()
-    tables = [_read(p, o["sheet"].strip(), budget) for p in files]
+    first_sheet = o["sheet"].strip()
+    second_sheet = o.get("right_sheet", "").strip() or first_sheet
+    tables = [
+        _read(path, first_sheet if i == 0 else second_sheet, budget) for i, path in enumerate(files)
+    ]
     with localcontext() as ctx:
         ctx.prec = 55
         result = _transform(tool_id, tables, o)

@@ -262,6 +262,7 @@ def _save(im, target, opts):
 
 def _font(text, size):
     for path, index in [
+        (Path(__file__).resolve().parents[1] / "fonts/NotoSansCJK-Regular.ttc", 2),
         ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 2),
         ("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", 0),
     ]:
